@@ -101,8 +101,8 @@ public partial class QuicLiveTests
         Assert.Equal(21, clientUnreliable.Message.Value);
         Assert.Equal(new byte[] { 4, 5, 6 }, clientUnreliable.Payload);
 
-        await clientTransport.ShutdownAsync();
-        await serverTransport.ShutdownAsync();
+        await clientTransport.DeinitializeAsync();
+        await serverTransport.DeinitializeAsync();
     }
 
     /// <summary>
@@ -143,8 +143,8 @@ public partial class QuicLiveTests
         Assert.Equal(payload, serverReceived);
         Assert.Equal(payload, clientReceived);
 
-        await clientTransport.ShutdownAsync();
-        await serverTransport.ShutdownAsync();
+        await clientTransport.DeinitializeAsync();
+        await serverTransport.DeinitializeAsync();
     }
 
     /// <summary>
@@ -164,8 +164,8 @@ public partial class QuicLiveTests
         Assert.False(IsClientAuthenticated(client));
         Assert.Empty(server.TransportManager.ActiveConnections);
 
-        await clientTransport.ShutdownAsync();
-        await serverTransport.ShutdownAsync();
+        await clientTransport.DeinitializeAsync();
+        await serverTransport.DeinitializeAsync();
     }
 
     /// <summary>
@@ -184,8 +184,8 @@ public partial class QuicLiveTests
 
         await DriveUntilAsync(server, client, () => clientTransport.ClientSocket.State is LocalConnectionState.Disconnected && server.TransportManager.ActiveConnections.Count == 0);
 
-        await clientTransport.ShutdownAsync();
-        await serverTransport.ShutdownAsync();
+        await clientTransport.DeinitializeAsync();
+        await serverTransport.DeinitializeAsync();
     }
 
     /// <summary>
@@ -205,7 +205,7 @@ public partial class QuicLiveTests
         Connection ownClient = Assert.Single(host.TransportManager.ActiveConnections);
         Assert.True(hostTransport.IsOwnClientConnection(ownClient));
 
-        await hostTransport.ShutdownAsync();
+        await hostTransport.DeinitializeAsync();
     }
 
     /// <summary>

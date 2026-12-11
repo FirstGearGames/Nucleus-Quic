@@ -124,9 +124,9 @@ public partial class QuicLiveTests
         Connection joinedClient = Assert.Single(server.TransportManager.ActiveConnections);
         Assert.DoesNotContain(probeSenders, probeSender => ReferenceEquals(probeSender, joinedClient));
 
-        await joiningClientTransport.ShutdownAsync();
-        await departingClientTransport.ShutdownAsync();
-        await serverTransport.ShutdownAsync();
+        await joiningClientTransport.DeinitializeAsync();
+        await departingClientTransport.DeinitializeAsync();
+        await serverTransport.DeinitializeAsync();
     }
 
     /// <summary>
@@ -150,7 +150,7 @@ public partial class QuicLiveTests
 
         Assert.True(await IsFloodCutOffAsync(reliableStream), $"The server held [{HostileByteBudget}] bytes on a reliable stream whose session never opened, past the [{HostileMaximumReliablePacketSize}] byte limit, without closing the connection.");
 
-        await serverTransport.ShutdownAsync();
+        await serverTransport.DeinitializeAsync();
     }
 
     /// <summary>
@@ -174,7 +174,7 @@ public partial class QuicLiveTests
 
         await DriveUntilAsync(client, client, () => clientTransport.ClientSocket.State is LocalConnectionState.Disconnected, () => $"The client is still [{clientTransport.ClientSocket.State}] after the server sent [{HostileByteBudget}] bytes of headers that never ended, and the flood was cut off: [{isFloodCutOff}].");
 
-        await clientTransport.ShutdownAsync();
+        await clientTransport.DeinitializeAsync();
     }
 
     /// <summary>
@@ -193,7 +193,7 @@ public partial class QuicLiveTests
 
         LocalConnectionState clientState = clientTransport.ClientSocket.State;
 
-        await clientTransport.ShutdownAsync();
+        await clientTransport.DeinitializeAsync();
         await DisposeAnsweredConnectionAsync(answeringTask);
 
         Assert.True(clientState is LocalConnectionState.Disconnected, $"The client reached [{clientState}] with a server whose pinned certificate expired a week ago.");
@@ -215,7 +215,7 @@ public partial class QuicLiveTests
 
         LocalConnectionState clientState = clientTransport.ClientSocket.State;
 
-        await clientTransport.ShutdownAsync();
+        await clientTransport.DeinitializeAsync();
         await DisposeAnsweredConnectionAsync(answeringTask);
 
         Assert.True(clientState is LocalConnectionState.Connected, $"The client reached [{clientState}] with a server whose pinned certificate is valid until 2051.");
@@ -237,7 +237,7 @@ public partial class QuicLiveTests
 
         LocalConnectionState clientState = clientTransport.ClientSocket.State;
 
-        await clientTransport.ShutdownAsync();
+        await clientTransport.DeinitializeAsync();
         await DisposeAnsweredConnectionAsync(answeringTask);
 
         Assert.True(clientState is LocalConnectionState.Disconnected, $"The client reached [{clientState}] with a server whose pinned certificate is valid for 30 days, while holding pinned certificates to 14.");
@@ -259,7 +259,7 @@ public partial class QuicLiveTests
 
         LocalConnectionState clientState = clientTransport.ClientSocket.State;
 
-        await clientTransport.ShutdownAsync();
+        await clientTransport.DeinitializeAsync();
         await DisposeAnsweredConnectionAsync(answeringTask);
 
         Assert.True(clientState is LocalConnectionState.Connected, $"The client reached [{clientState}] with a server whose pinned certificate is valid for 30 days, while accepting long-lived pinned certificates.");
@@ -281,8 +281,8 @@ public partial class QuicLiveTests
         bool isClientAuthenticated = IsClientAuthenticated(client);
         LocalConnectionState clientState = clientTransport.ClientSocket.State;
 
-        await clientTransport.ShutdownAsync();
-        await serverTransport.ShutdownAsync();
+        await clientTransport.DeinitializeAsync();
+        await serverTransport.DeinitializeAsync();
 
         Assert.True(isClientAuthenticated, $"A client holding pinned certificates to 14 days reached [{clientState}] without authenticating, while pinning the server's own 13-day certificate.");
     }
@@ -307,8 +307,8 @@ public partial class QuicLiveTests
 
         await DriveUntilAsync(server, client, () => IsClientAuthenticated(client));
 
-        await clientTransport.ShutdownAsync();
-        await serverTransport.ShutdownAsync();
+        await clientTransport.DeinitializeAsync();
+        await serverTransport.DeinitializeAsync();
 
         Assert.False(isKeyStored, $"The running server's certificate key [{keyName}] was in the user's key store, where a crash would leave it.");
     }
@@ -333,7 +333,7 @@ public partial class QuicLiveTests
         Assert.False(await IsConnectAcceptedAsync(requestStream), $"The server accepted a CONNECT naming the protocol [{protocol}] as a WebTransport session.");
 
         await hostileConnection.CloseAsync(NoErrorCode);
-        await serverTransport.ShutdownAsync();
+        await serverTransport.DeinitializeAsync();
     }
 
     /// <summary>
@@ -357,7 +357,7 @@ public partial class QuicLiveTests
         Assert.True(await IsConnectAcceptedAsync(requestStream), "The server refused a CONNECT whose :protocol webtransport was Huffman coded.");
 
         await quicConnection.CloseAsync(NoErrorCode);
-        await serverTransport.ShutdownAsync();
+        await serverTransport.DeinitializeAsync();
     }
 
     /// <summary>
@@ -386,7 +386,7 @@ public partial class QuicLiveTests
         bool isResponseFinished = await IsStreamFinishedAsync(requestStream);
 
         await hostileConnection.CloseAsync(NoErrorCode);
-        await serverTransport.ShutdownAsync();
+        await serverTransport.DeinitializeAsync();
 
         Assert.Equal(ForbiddenResponseFrame, responseFrame);
         Assert.True(isResponseFinished, "The server left the stream open after answering a CONNECT from an origin it does not list.");
@@ -417,7 +417,7 @@ public partial class QuicLiveTests
         bool isConnectAccepted = await IsConnectAcceptedAsync(requestStream);
 
         await quicConnection.CloseAsync(NoErrorCode);
-        await serverTransport.ShutdownAsync();
+        await serverTransport.DeinitializeAsync();
 
         Assert.True(isConnectAccepted, $"The server refused a CONNECT from [{AllowedOrigin}], written as [{originFieldLineForm}], while listing it as [HTTPS://Allowed.Example].");
     }
@@ -441,8 +441,8 @@ public partial class QuicLiveTests
         bool isClientAuthenticated = IsClientAuthenticated(client);
         LocalConnectionState clientState = clientTransport.ClientSocket.State;
 
-        await clientTransport.ShutdownAsync();
-        await serverTransport.ShutdownAsync();
+        await clientTransport.DeinitializeAsync();
+        await serverTransport.DeinitializeAsync();
 
         Assert.True(isClientAuthenticated, $"A native client naming no origin reached [{clientState}] without authenticating, with a server listing [{AllowedOrigin}].");
     }
@@ -464,7 +464,7 @@ public partial class QuicLiveTests
         bool isConnectAccepted = await IsConnectAcceptedAsync(requestStream);
 
         await quicConnection.CloseAsync(NoErrorCode);
-        await serverTransport.ShutdownAsync();
+        await serverTransport.DeinitializeAsync();
 
         Assert.True(isConnectAccepted, $"A server listing no origins refused a CONNECT from [{OtherOrigin}].");
     }
@@ -488,7 +488,7 @@ public partial class QuicLiveTests
 
         await DriveUntilAsync(server, server, () => idleConnectionClosedTask.IsCompleted, () => $"The server held a connection that never opened a session for [{stopwatch.Elapsed.TotalSeconds:0.0}] seconds, past its [1] second connecting timeout.");
 
-        await serverTransport.ShutdownAsync();
+        await serverTransport.DeinitializeAsync();
     }
 
     /// <summary>
@@ -544,7 +544,7 @@ public partial class QuicLiveTests
         if (laterConnection is not null)
             await laterConnection.DisposeAsync();
 
-        await serverTransport.ShutdownAsync();
+        await serverTransport.DeinitializeAsync();
 
         Assert.True(heldConnectionCount <= 2, $"A server capped at [1] client held [{heldConnectionCount}] connections that never opened a session.");
         Assert.True(isLaterConnectionTaken, $"The server still refused connections [{BackgroundWaitTimeout.TotalSeconds}] seconds after every connection it held had closed.");
@@ -580,7 +580,7 @@ public partial class QuicLiveTests
         int queuedPacketCount = await WaitForQueuedServerPacketsToSettleAsync(serverTransport, Channel.Reliable);
 
         await hostileConnection.CloseAsync(NoErrorCode);
-        await serverTransport.ShutdownAsync();
+        await serverTransport.DeinitializeAsync();
 
         Assert.True(queuedPacketCount == MaximumQueuedReliablePacketCount, $"The server queued [{queuedPacketCount}] of the [{FloodPacketCount}] reliable packets one session sent between two passes, where a session may hold [{MaximumQueuedReliablePacketCount}].");
     }
@@ -628,8 +628,8 @@ public partial class QuicLiveTests
 
         int requeuedPacketCount = await WaitForQueuedServerPacketsToSettleAsync(serverTransport, Channel.Unreliable);
 
-        await clientTransport.ShutdownAsync();
-        await serverTransport.ShutdownAsync();
+        await clientTransport.DeinitializeAsync();
+        await serverTransport.DeinitializeAsync();
 
         Assert.True(queuedPacketCount == MaximumQueuedDatagramCount, $"The server queued [{queuedPacketCount}] of the [{sentDatagramCount}] datagrams one session sent between two passes, where a session may hold [{MaximumQueuedDatagramCount}].");
         Assert.True(requeuedPacketCount == MaximumQueuedDatagramCount, $"Once its first [{queuedPacketCount}] datagrams were taken, the server queued [{requeuedPacketCount}] of the session's next flood, where a session may hold [{MaximumQueuedDatagramCount}].");
@@ -667,7 +667,7 @@ public partial class QuicLiveTests
             // Closed by the server.
         }
 
-        await serverTransport.ShutdownAsync();
+        await serverTransport.DeinitializeAsync();
 
         Assert.True(resetStreamCount < HostileStreamBudget, $"The server served [{HostileStreamBudget}] {quicStreamType} streams one connection opened and reset at once, without closing it.");
     }
