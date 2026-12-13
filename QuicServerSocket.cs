@@ -158,7 +158,7 @@ namespace Nucleus.Integrations.Unity.Transports
             /* The client socket is told before the departure rather than after, so a handler the departure raises cannot hand this socket
              * another packet for a pairing on its way out. */
             if (Transport is Quic quic)
-                quic.ClientSocket?.NotifyLocalPairingEnded();
+                quic.ClientSocket?.NotifyLocalPairingStopped();
 
             SetRemoteConnectionStateAsDisconnected(pairedClientConnection);
         }
