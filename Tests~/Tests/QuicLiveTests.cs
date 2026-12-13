@@ -249,7 +249,7 @@ public partial class QuicLiveTests
         Quic clientTransport = (Quic)await client.TransportManager.AddTransportAsync<Quic>();
         clientTransport.SetPort(port);
         clientTransport.RemoteHost = "127.0.0.1";
-        clientTransport.CertificateHash = certificateHash;
+        clientTransport.PinnedCertificateHash = certificateHash;
         clientTransport.PinnedCertificateValidityLimitEnabled = isPinnedCertificateValidityLimitEnabled;
 
         Assert.Equal(ConnectionStateChangeResult.Success, await clientTransport.ConnectAsync(Invoker.Client));

@@ -130,9 +130,9 @@ namespace Nucleus.Integrations.Unity.Transports
 
             byte[] pinnedCertificateHash = null;
 
-            if (!string.IsNullOrEmpty(quic.CertificateHash) && !SelfSignedCertificate.TryParseHex(quic.CertificateHash, out pinnedCertificateHash))
+            if (!string.IsNullOrEmpty(quic.PinnedCertificateHash) && !SelfSignedCertificate.TryParseHex(quic.PinnedCertificateHash, out pinnedCertificateHash))
             {
-                Logger<QuicClientSocket>.LogError($"Certificate hash [{quic.CertificateHash}] is not a SHA-256 written as 64 hex characters.");
+                Logger<QuicClientSocket>.LogError($"Certificate hash [{quic.PinnedCertificateHash}] is not a SHA-256 written as 64 hex characters.");
 
                 return GetResultTask(ConnectionStateChangeResult.UnspecifiedError);
             }

@@ -1,9 +1,11 @@
 #if UNITY_5_3_OR_NEWER
+using System;
 using System.Threading.Tasks;
 using Nucleus.Integrations.Unity.Managers.Transports;
 using Nucleus.Managers.Core;
 using Nucleus.Transports;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 namespace Nucleus.Integrations.Unity.Transports
 {
@@ -15,7 +17,7 @@ namespace Nucleus.Integrations.Unity.Transports
     /// <remarks>
     /// The server and desktop clients need MsQuic: <c>msquic.dll</c> ships in this folder for Windows, and a Linux server needs
     /// <c>libmsquic</c> installed. Leave the certificate empty and the server makes its own on every start and logs its hash; a client,
-    /// a browser above all, connects with that hash in <see cref="CertificateHash"/>.
+    /// a browser above all, connects with that hash in <see cref="PinnedCertificateHash"/>.
     /// </remarks>
     [DisallowMultipleComponent]
     [NucleusHelpUrl(typeof(QuicTransport))]
@@ -59,17 +61,22 @@ namespace Nucleus.Integrations.Unity.Transports
         /// Accepted at any time and applied at the next client start, including to the transport an earlier start built. Set it to the
         /// server's <see cref="ServerCertificateHash"/>, handed over however the game finds its servers.
         /// </remarks>
-        public string CertificateHash
+        public string PinnedCertificateHash
         {
-            get => _certificateHash;
+            get => _pinnedCertificateHash;
             set
             {
-                _certificateHash = value;
+                _pinnedCertificateHash = value;
 
                 if (_quic is not null)
-                    _quic.CertificateHash = value;
+                    _quic.PinnedCertificateHash = value;
             }
         }
+        /// <summary>
+        /// The former name of <see cref="PinnedCertificateHash"/>.
+        /// </summary>
+        [Obsolete("CertificateHash was renamed to PinnedCertificateHash; use PinnedCertificateHash instead.")]
+        public string CertificateHash { get => PinnedCertificateHash; set => PinnedCertificateHash = value; }
         /// <summary>
         /// The SHA-256 of the certificate the server made for itself on its last start, or empty.
         /// </summary>
@@ -111,7 +118,8 @@ namespace Nucleus.Integrations.Unity.Transports
         /// </summary>
         [SerializeField]
         [Tooltip("Client only. The SHA-256 of the server's certificate as 64 hex characters, which the server logs when it makes its own. Empty trusts only certificates the system or browser trusts.")]
-        private string _certificateHash = string.Empty;
+        [FormerlySerializedAs("_certificateHash")]
+        private string _pinnedCertificateHash = string.Empty;
         /// <summary>
         /// Whether a client refuses a pinned certificate valid for more than 14 days in total, as a browser does.
         /// </summary>
@@ -136,7 +144,8 @@ namespace Nucleus.Integrations.Unity.Transports
         /// </summary>
         [SerializeField]
         [Tooltip("Server only. Largest reliable packet in bytes a client may send; a client that sends a larger one is disconnected.")]
-        private int _maximumReliablePacketSize = 1024 * 1024;
+        [FormerlySerializedAs("_maximumReliablePacketSize")]
+        private int _maximumReliablePacketBytes = 1024 * 1024;
         /// <summary>
         /// The origins of the web pages a browser may connect from, or empty to accept every page.
         /// </summary>
@@ -171,10 +180,10 @@ namespace Nucleus.Integrations.Unity.Transports
             _quic.SetBindAddress(_bindAddress);
             _quic.CertificatePath = _certificatePath;
             _quic.CertificatePassword = _certificatePassword;
-            _quic.CertificateHash = _certificateHash;
+            _quic.PinnedCertificateHash = _pinnedCertificateHash;
             _quic.PinnedCertificateValidityLimitEnabled = _pinnedCertificateValidityLimitEnabled;
             _quic.SetMaximumConnections(_maximumConnections);
-            _quic.MaximumReliablePacketSize = _maximumReliablePacketSize;
+            _quic.MaximumReliablePacketBytes = _maximumReliablePacketBytes;
             _quic.AllowedOrigins = _allowedOrigins;
             _quic.Configuration.MaximumTransmissionUnit = _maximumTransmissionUnit;
             _quic.Configuration.ConnectingTimeoutSeconds = _connectingTimeoutSeconds;

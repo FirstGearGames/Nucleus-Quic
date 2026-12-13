@@ -46,7 +46,7 @@ namespace Nucleus.Integrations.Unity.Transports
         /// <summary>
         /// The largest reliable packet the peer may send.
         /// </summary>
-        private readonly int _maximumReliablePacketSize;
+        private readonly int _maximumReliablePacketBytes;
         /// <summary>
         /// The SHA-256 the server's certificate must hash to, or <see langword="null"/> to validate it against the system's trust store.
         /// </summary>
@@ -182,17 +182,17 @@ namespace Nucleus.Integrations.Unity.Transports
         /// <param name="events">Where the session reports.</param>
         /// <param name="quicListener">The listener that accepted a server's session, or <see langword="null"/> for a client's.</param>
         /// <param name="isServer">Whether this is a server's session.</param>
-        /// <param name="maximumReliablePacketSize">The largest reliable packet the peer may send.</param>
+        /// <param name="maximumReliablePacketBytes">The largest reliable packet the peer may send.</param>
         /// <param name="pinnedCertificateHash">The hash a client requires of the server's certificate, or <see langword="null"/>.</param>
         /// <param name="isPinnedCertificateValidityLimitEnabled">Whether a client refuses a pinned certificate valid for more than 14 days in total.</param>
         /// <param name="authority">The host and port a client's CONNECT names, or <see langword="null"/> on a server.</param>
-        private QuicSession(MsQuic msQuic, WebTransportEvents events, QuicListener quicListener, bool isServer, int maximumReliablePacketSize, byte[] pinnedCertificateHash, bool isPinnedCertificateValidityLimitEnabled, string authority)
+        private QuicSession(MsQuic msQuic, WebTransportEvents events, QuicListener quicListener, bool isServer, int maximumReliablePacketBytes, byte[] pinnedCertificateHash, bool isPinnedCertificateValidityLimitEnabled, string authority)
         {
             _msQuic = msQuic;
             _events = events;
             _quicListener = quicListener;
             _isServer = isServer;
-            _maximumReliablePacketSize = maximumReliablePacketSize;
+            _maximumReliablePacketBytes = maximumReliablePacketBytes;
             _pinnedCertificateHash = pinnedCertificateHash;
             _pinnedCertificateValidityLimitEnabled = isPinnedCertificateValidityLimitEnabled;
             _authority = authority;
@@ -302,11 +302,11 @@ namespace Nucleus.Integrations.Unity.Transports
         /// <param name="connection">The accepted connection.</param>
         /// <param name="configuration">The server configuration to hand it.</param>
         /// <param name="remoteAddress">The address the peer connected from.</param>
-        /// <param name="maximumReliablePacketSize">The largest reliable packet the peer may send.</param>
+        /// <param name="maximumReliablePacketBytes">The largest reliable packet the peer may send.</param>
         /// <param name="quicSession">The session, or <see langword="null"/> when the connection was refused.</param>
         /// <returns>The status for the listener to return; a failure refuses the connection.</returns>
         /// <remarks>Called from the listener's event, on an MsQuic worker thread. No event reaches the session until that event has returned.</remarks>
-        internal static int Accept(MsQuic msQuic, WebTransportEvents events, QuicListener quicListener, IntPtr connection, IntPtr configuration, string remoteAddress, int maximumReliablePacketSize, out QuicSession quicSession)
+        internal static int Accept(MsQuic msQuic, WebTransportEvents events, QuicListener quicListener, IntPtr connection, IntPtr configuration, string remoteAddress, int maximumReliablePacketBytes, out QuicSession quicSession)
         {
             quicSession = null;
 
@@ -316,7 +316,7 @@ namespace Nucleus.Integrations.Unity.Transports
             if (!msQuic.IsSucceeded(configurationStatus))
                 return configurationStatus;
 
-            quicSession = new(msQuic, events, quicListener, isServer: true, maximumReliablePacketSize, pinnedCertificateHash: null, isPinnedCertificateValidityLimitEnabled: false, authority: null)
+            quicSession = new(msQuic, events, quicListener, isServer: true, maximumReliablePacketBytes, pinnedCertificateHash: null, isPinnedCertificateValidityLimitEnabled: false, authority: null)
             {
                 RemoteAddress = remoteAddress,
                 _connection = connection,
@@ -536,12 +536,12 @@ namespace Nucleus.Integrations.Unity.Transports
                     {
                         ExtractReliablePackets(quicStream);
                     }
-                    else if (quicStream.Count - Http3.MaximumVariableLengthIntegerSize > _maximumReliablePacketSize)
+                    else if (quicStream.Count - Http3.MaximumVariableLengthIntegerSize > _maximumReliablePacketBytes)
                     {
                         // Nothing is read off a reliable stream until its session opens, so a peer that never opens one is held to one packet.
                         quicStream.Kind = QuicStreamKind.Ignored;
                         quicStream.Count = 0;
-                        ShutDown($"more than one packet of the [{_maximumReliablePacketSize}] bytes allowed arrived on the reliable stream before its session opened");
+                        ShutDown($"more than one packet of the [{_maximumReliablePacketBytes}] bytes allowed arrived on the reliable stream before its session opened");
                     }
 
                     break;
@@ -743,10 +743,10 @@ namespace Nucleus.Integrations.Unity.Transports
                 if (!Http3.TryReadVariableLengthInteger(quicStream.Buffer, ref frameOffset, quicStream.Count, out ulong packetLength))
                     break;
 
-                if (packetLength > (ulong)_maximumReliablePacketSize)
+                if (packetLength > (ulong)_maximumReliablePacketBytes)
                 {
                     quicStream.Count = 0;
-                    ShutDown($"a reliable packet of [{packetLength}] bytes is larger than the [{_maximumReliablePacketSize}] allowed");
+                    ShutDown($"a reliable packet of [{packetLength}] bytes is larger than the [{_maximumReliablePacketBytes}] allowed");
 
                     return;
                 }

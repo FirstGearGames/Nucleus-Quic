@@ -48,7 +48,7 @@ public partial class QuicLiveTests
     /// <summary>
     /// The largest reliable packet a server under attack allows, small so a flood passes it quickly.
     /// </summary>
-    private const int HostileMaximumReliablePacketSize = 64 * 1024;
+    private const int HostileMaximumReliablePacketBytes = 64 * 1024;
     /// <summary>
     /// The most a hostile peer sends before a test decides nothing will stop it.
     /// </summary>
@@ -138,7 +138,7 @@ public partial class QuicLiveTests
     {
         ushort port = ProbeFreeUdpPort();
         (_, Quic serverTransport) = await CreateServerAsync(port);
-        serverTransport.MaximumReliablePacketSize = HostileMaximumReliablePacketSize;
+        serverTransport.MaximumReliablePacketBytes = HostileMaximumReliablePacketBytes;
 
         Assert.Equal(ConnectionStateChangeResult.Success, await serverTransport.ConnectAsync(Invoker.Server));
 
@@ -148,7 +148,7 @@ public partial class QuicLiveTests
         // The two-way stream signal, then session zero, which no CONNECT has opened.
         await reliableStream.WriteAsync(new byte[] { 0x40, 0x41, 0x00 });
 
-        Assert.True(await IsFloodCutOffAsync(reliableStream), $"The server held [{HostileByteBudget}] bytes on a reliable stream whose session never opened, past the [{HostileMaximumReliablePacketSize}] byte limit, without closing the connection.");
+        Assert.True(await IsFloodCutOffAsync(reliableStream), $"The server held [{HostileByteBudget}] bytes on a reliable stream whose session never opened, past the [{HostileMaximumReliablePacketBytes}] byte limit, without closing the connection.");
 
         await serverTransport.DeinitializeAsync();
     }

@@ -22,7 +22,7 @@ namespace Nucleus.Integrations.Unity.Transports
     /// <para>
     /// A browser only connects to a server whose certificate it can trust. Give the server a certificate for its domain from a public
     /// authority in <see cref="CertificatePath"/>, or leave that empty and the server makes its own short-lived certificate on every
-    /// start, whose SHA-256 it reports in <see cref="ServerCertificateHash"/> for each client to be given as <see cref="CertificateHash"/>.
+    /// start, whose SHA-256 it reports in <see cref="ServerCertificateHash"/> for each client to be given as <see cref="PinnedCertificateHash"/>.
     /// </para>
     /// <para>
     /// A host's own client is paired with its server inside the process and never touches the network, as Synapse's local pairing is: the
@@ -36,7 +36,7 @@ namespace Nucleus.Integrations.Unity.Transports
         /// </summary>
         /// <remarks>
         /// Read when the client connects. A browser checks the server's certificate against this name unless it was given
-        /// <see cref="CertificateHash"/>. Empty, <c>localhost</c> or a loopback address on the server's own port connects a host's client to
+        /// <see cref="PinnedCertificateHash"/>. Empty, <c>localhost</c> or a loopback address on the server's own port connects a host's client to
         /// its own server inside the process.
         /// </remarks>
         public string RemoteHost = "127.0.0.1";
@@ -63,12 +63,17 @@ namespace Nucleus.Integrations.Unity.Transports
         /// Read when the client connects. Set it to the <see cref="ServerCertificateHash"/> a server reported, to reach a server that made
         /// its own certificate. Colons and spaces between the bytes are allowed.
         /// </remarks>
-        public string CertificateHash = string.Empty;
+        public string PinnedCertificateHash = string.Empty;
+        /// <summary>
+        /// The former name of <see cref="PinnedCertificateHash"/>.
+        /// </summary>
+        [Obsolete("CertificateHash was renamed to PinnedCertificateHash; use PinnedCertificateHash instead.")]
+        public string CertificateHash { get => PinnedCertificateHash; set => PinnedCertificateHash = value; }
         /// <summary>
         /// Whether a client refuses a pinned certificate valid for more than 14 days in total, as a browser does.
         /// </summary>
         /// <remarks>
-        /// Read when the client connects, and only applied when <see cref="CertificateHash"/> is set. Off by default, so a native game can pin
+        /// Read when the client connects, and only applied when <see cref="PinnedCertificateHash"/> is set. Off by default, so a native game can pin
         /// a long-lived certificate file and keep the same hash. Turn it on when the game also ships a WebGL build, so a certificate a browser
         /// would refuse is refused on every platform. A browser applies the limit whatever this holds.
         /// </remarks>
@@ -77,7 +82,12 @@ namespace Nucleus.Integrations.Unity.Transports
         /// The largest reliable packet the server accepts from a client; a client that sends a larger one is disconnected.
         /// </summary>
         /// <remarks>Read when the server starts. It bounds the memory one client can make the server hold for a packet it has not finished sending.</remarks>
-        public int MaximumReliablePacketSize = 1024 * 1024;
+        public int MaximumReliablePacketBytes = 1024 * 1024;
+        /// <summary>
+        /// The former name of <see cref="MaximumReliablePacketBytes"/>.
+        /// </summary>
+        [Obsolete("MaximumReliablePacketSize was renamed to MaximumReliablePacketBytes; use MaximumReliablePacketBytes instead.")]
+        public int MaximumReliablePacketSize { get => MaximumReliablePacketBytes; set => MaximumReliablePacketBytes = value; }
         /// <summary>
         /// The origins of the web pages a browser may connect from, such as <c>https://game.example.com</c>, or empty to accept a
         /// connection from any page.
@@ -96,7 +106,7 @@ namespace Nucleus.Integrations.Unity.Transports
         /// was given one in <see cref="CertificatePath"/> or has not started.
         /// </summary>
         /// <remarks>
-        /// Hand it to every client as <see cref="CertificateHash"/>. A browser accepts a certificate of this kind for two weeks at most,
+        /// Hand it to every client as <see cref="PinnedCertificateHash"/>. A browser accepts a certificate of this kind for two weeks at most,
         /// so a server that runs longer than <see cref="SelfSignedCertificate.ValidityPeriod"/> must be restarted, or given a certificate
         /// from a public authority instead.
         /// </remarks>

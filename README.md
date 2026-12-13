@@ -53,7 +53,7 @@ A host's own client, pointed at this machine on the server's port, joins its ser
 | Connecting Timeout Seconds | 10 | How long a client waits for the server to answer, and how long the server gives a new connection to open its session before closing it. 0 uses the idle timeout. |
 | Idle Timeout Seconds | 15 | How long either side waits without hearing from the other before dropping the link. |
 
-`QuicTransport.RemoteHost`, `Port` and `CertificateHash` can be set from code before the client starts. On the server, `QuicTransport.ServerCertificateHash` holds the hash of the certificate it is using.
+`QuicTransport.RemoteHost`, `Port` and `PinnedCertificateHash` can be set from code before the client starts. On the server, `QuicTransport.ServerCertificateHash` holds the hash of the certificate it is using.
 
 ## Certificates
 

@@ -32,7 +32,7 @@ namespace Nucleus.Integrations.Unity.Transports
         /// <summary>
         /// The largest reliable packet a client may send.
         /// </summary>
-        private readonly int _maximumReliablePacketSize;
+        private readonly int _maximumReliablePacketBytes;
         /// <summary>
         /// Each origin a browser may connect from, as lowercase ASCII, or empty to accept every origin.
         /// </summary>
@@ -110,15 +110,15 @@ namespace Nucleus.Integrations.Unity.Transports
         /// </summary>
         /// <param name="msQuic">The MsQuic copy to open it with.</param>
         /// <param name="events">Where every accepted session reports.</param>
-        /// <param name="maximumReliablePacketSize">The largest reliable packet a client may send.</param>
+        /// <param name="maximumReliablePacketBytes">The largest reliable packet a client may send.</param>
         /// <param name="maximumConnections">The most clients the server admits, or <see cref="ServerConfiguration.UnsetMaximumConnections"/> for any number.</param>
         /// <param name="connectingTimeoutMilliseconds">How long an accepted connection has to open its session.</param>
         /// <param name="allowedOrigins">The origins a browser may connect from, or empty or <see langword="null"/> for any.</param>
-        private QuicListener(MsQuic msQuic, WebTransportEvents events, int maximumReliablePacketSize, uint maximumConnections, ulong connectingTimeoutMilliseconds, string[] allowedOrigins)
+        private QuicListener(MsQuic msQuic, WebTransportEvents events, int maximumReliablePacketBytes, uint maximumConnections, ulong connectingTimeoutMilliseconds, string[] allowedOrigins)
         {
             _msQuic = msQuic;
             _events = events;
-            _maximumReliablePacketSize = maximumReliablePacketSize;
+            _maximumReliablePacketBytes = maximumReliablePacketBytes;
             _maximumSessionCount = maximumConnections is ServerConfiguration.UnsetMaximumConnections ? UnsetMaximumSessionCount : (int)Math.Min(maximumConnections * 2UL, int.MaxValue);
             _connectingTimeoutStopwatchTicks = (long)(connectingTimeoutMilliseconds * (ulong)Stopwatch.Frequency / 1000);
             _contextHandle = GCHandle.Alloc(this);
@@ -223,12 +223,12 @@ namespace Nucleus.Integrations.Unity.Transports
         /// <param name="port">The port to listen on.</param>
         /// <param name="connectingTimeoutSeconds">How long a handshake may go unanswered, and how long an accepted connection has to open its session; zero uses <paramref name="connectedTimeoutSeconds"/>.</param>
         /// <param name="connectedTimeoutSeconds">How long a connection may go unanswered.</param>
-        /// <param name="maximumReliablePacketSize">The largest reliable packet a client may send.</param>
+        /// <param name="maximumReliablePacketBytes">The largest reliable packet a client may send.</param>
         /// <param name="maximumConnections">The most clients the server admits, or <see cref="ServerConfiguration.UnsetMaximumConnections"/> for any number.</param>
         /// <param name="allowedOrigins">The origins a browser may connect from, or empty for any.</param>
         /// <param name="quicListener">The listener, or <see langword="null"/> when it could not be started.</param>
         /// <returns>True when the server is listening.</returns>
-        internal static bool TryStart(MsQuic msQuic, WebTransportEvents events, byte[] certificate, string certificatePassword, string bindAddress, ushort port, ushort connectingTimeoutSeconds, ushort connectedTimeoutSeconds, int maximumReliablePacketSize, uint maximumConnections, string[] allowedOrigins, out QuicListener quicListener)
+        internal static bool TryStart(MsQuic msQuic, WebTransportEvents events, byte[] certificate, string certificatePassword, string bindAddress, ushort port, ushort connectingTimeoutSeconds, ushort connectedTimeoutSeconds, int maximumReliablePacketBytes, uint maximumConnections, string[] allowedOrigins, out QuicListener quicListener)
         {
             quicListener = null;
 
@@ -240,7 +240,7 @@ namespace Nucleus.Integrations.Unity.Transports
             }
 
             MsQuic.Settings settings = CreateSettings(connectingTimeoutSeconds, connectedTimeoutSeconds, PeerBidirectionalStreamCount, PeerUnidirectionalStreamCount);
-            QuicListener startingQuicListener = new(msQuic, events, maximumReliablePacketSize, maximumConnections, settings.HandshakeIdleTimeoutMilliseconds, allowedOrigins);
+            QuicListener startingQuicListener = new(msQuic, events, maximumReliablePacketBytes, maximumConnections, settings.HandshakeIdleTimeoutMilliseconds, allowedOrigins);
 
             if (!TryOpenConfiguration(msQuic, ref settings, out startingQuicListener._configuration))
             {
@@ -395,7 +395,7 @@ namespace Nucleus.Integrations.Unity.Transports
             if (_maximumSessionCount is not UnsetMaximumSessionCount && Volatile.Read(ref _sessionCount) >= _maximumSessionCount)
                 return _msQuic.GetInternalErrorStatus();
 
-            int acceptStatus = QuicSession.Accept(_msQuic, _events, this, connection, _configuration, ReadAddress(newConnectionInfo->RemoteAddress), _maximumReliablePacketSize, out QuicSession quicSession);
+            int acceptStatus = QuicSession.Accept(_msQuic, _events, this, connection, _configuration, ReadAddress(newConnectionInfo->RemoteAddress), _maximumReliablePacketBytes, out QuicSession quicSession);
 
             if (!_msQuic.IsSucceeded(acceptStatus))
                 return acceptStatus;
