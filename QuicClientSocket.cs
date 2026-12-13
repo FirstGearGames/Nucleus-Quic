@@ -140,11 +140,11 @@ namespace Nucleus.Integrations.Unity.Transports
             if (!TryStartSession(quic, pinnedCertificateHash, out _webTransportSession))
                 return GetResultTask(ConnectionStateChangeResult.UnspecifiedError);
 
-            if (TransportManager.ChangeLocalConnectionState(Invoker.Client, LocalConnectionState.Connecting, Connection) is ConnectionStateChangeResult.Success)
+            if (TransportManager.ChangeLocalConnectionState(NetworkRole.Client, LocalConnectionState.Connecting, Connection) is ConnectionStateChangeResult.Success)
                 return GetResultTask(ConnectionStateChangeResult.Success);
 
             ReleaseSession();
-            TransportManager.ChangeLocalConnectionState(Invoker.Client, LocalConnectionState.Disconnected, Connection);
+            TransportManager.ChangeLocalConnectionState(NetworkRole.Client, LocalConnectionState.Disconnected, Connection);
 
             return GetResultTask(ConnectionStateChangeResult.UnspecifiedError);
         }
@@ -158,7 +158,7 @@ namespace Nucleus.Integrations.Unity.Transports
             {
                 QuicServerSocket pairedServerSocket = _pairedServerSocket;
 
-                if (!TryDriveLocalStateTo(Invoker.Client, LocalConnectionState.Disconnected))
+                if (!TryDriveLocalStateTo(NetworkRole.Client, LocalConnectionState.Disconnected))
                     return GetResultTask(ConnectionStateChangeResult.UnspecifiedError);
 
                 pairedServerSocket.UnpairLocalClient();
@@ -175,7 +175,7 @@ namespace Nucleus.Integrations.Unity.Transports
 
             ReleaseSession();
 
-            ConnectionStateChangeResult connectionStateChangeResult = TryDriveLocalStateTo(Invoker.Client, LocalConnectionState.Disconnected) ? ConnectionStateChangeResult.Success : ConnectionStateChangeResult.UnspecifiedError;
+            ConnectionStateChangeResult connectionStateChangeResult = TryDriveLocalStateTo(NetworkRole.Client, LocalConnectionState.Disconnected) ? ConnectionStateChangeResult.Success : ConnectionStateChangeResult.UnspecifiedError;
 
             /* Recycled at the stop, after the walk, and only while still down, so nothing between two links reads a Connection carrying the
              * last one's state. The stand-in goes with it unless this peer is still hosting. */
@@ -246,7 +246,7 @@ namespace Nucleus.Integrations.Unity.Transports
                 switch (webTransportEvent.Type)
                 {
                     case WebTransportEventType.Opened:
-                        if (State is LocalConnectionState.Connecting && TransportManager.ChangeLocalConnectionState(Invoker.Client, LocalConnectionState.Connected, Connection) is not ConnectionStateChangeResult.Success)
+                        if (State is LocalConnectionState.Connecting && TransportManager.ChangeLocalConnectionState(NetworkRole.Client, LocalConnectionState.Connected, Connection) is not ConnectionStateChangeResult.Success)
                             AbandonConnect();
 
                         break;
@@ -286,9 +286,9 @@ namespace Nucleus.Integrations.Unity.Transports
         /// </remarks>
         private ConnectionStateChangeResult ConnectLocallyPaired(QuicServerSocket serverSocket)
         {
-            if (!TryDriveLocalStateTo(Invoker.Client, LocalConnectionState.Connected))
+            if (!TryDriveLocalStateTo(NetworkRole.Client, LocalConnectionState.Connected))
             {
-                TransportManager.ChangeLocalConnectionState(Invoker.Client, LocalConnectionState.Disconnected, Connection);
+                TransportManager.ChangeLocalConnectionState(NetworkRole.Client, LocalConnectionState.Disconnected, Connection);
 
                 return ConnectionStateChangeResult.UnspecifiedError;
             }
@@ -302,7 +302,7 @@ namespace Nucleus.Integrations.Unity.Transports
 
             _pairedServerSocket = null;
 
-            TransportManager.ChangeLocalConnectionState(Invoker.Client, LocalConnectionState.Disconnected, Connection);
+            TransportManager.ChangeLocalConnectionState(NetworkRole.Client, LocalConnectionState.Disconnected, Connection);
 
             return ConnectionStateChangeResult.InvalidSocketState;
         }
@@ -379,7 +379,7 @@ namespace Nucleus.Integrations.Unity.Transports
         private void AbandonConnect()
         {
             ReleaseSession();
-            TryDriveLocalStateTo(Invoker.Client, LocalConnectionState.Disconnected);
+            TryDriveLocalStateTo(NetworkRole.Client, LocalConnectionState.Disconnected);
         }
 
         /// <summary>

@@ -198,7 +198,7 @@ public partial class QuicLiveTests
         (CoreManager host, Quic hostTransport) = await StartServerAsync(port);
 
         hostTransport.RemoteHost = "127.0.0.1";
-        Assert.Equal(ConnectionStateChangeResult.Success, await hostTransport.ConnectAsync(Invoker.Client));
+        Assert.Equal(ConnectionStateChangeResult.Success, await hostTransport.ConnectAsync(NetworkRole.Client));
 
         await DriveUntilAsync(host, host, () => IsClientAuthenticated(host));
 
@@ -217,7 +217,7 @@ public partial class QuicLiveTests
     {
         (CoreManager server, Quic serverTransport) = await CreateServerAsync(port);
 
-        Assert.Equal(ConnectionStateChangeResult.Success, await serverTransport.ConnectAsync(Invoker.Server));
+        Assert.Equal(ConnectionStateChangeResult.Success, await serverTransport.ConnectAsync(NetworkRole.Server));
 
         return (server, serverTransport);
     }
@@ -252,7 +252,7 @@ public partial class QuicLiveTests
         clientTransport.PinnedCertificateHash = certificateHash;
         clientTransport.PinnedCertificateValidityLimitEnabled = isPinnedCertificateValidityLimitEnabled;
 
-        Assert.Equal(ConnectionStateChangeResult.Success, await clientTransport.ConnectAsync(Invoker.Client));
+        Assert.Equal(ConnectionStateChangeResult.Success, await clientTransport.ConnectAsync(NetworkRole.Client));
 
         return (client, clientTransport);
     }

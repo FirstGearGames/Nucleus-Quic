@@ -112,7 +112,7 @@ public partial class QuicLiveTests
         DriveFullTick(departingClient);
 
         await WaitUntilAsync(() => ReadQueuedServerEvents(serverTransport).Exists(queuedEvent => queuedEvent is { Type: "Received", Channel: Channel.Reliable }), "the departing client's probe to reach the server");
-        Assert.Equal(ConnectionStateChangeResult.Success, await departingClientTransport.DisconnectLocalConnectionAsync(Invoker.Client));
+        Assert.Equal(ConnectionStateChangeResult.Success, await departingClientTransport.DisconnectLocalConnectionAsync(NetworkRole.Client));
         await WaitUntilAsync(() => ReadQueuedServerEvents(serverTransport).Exists(queuedEvent => queuedEvent.Type == "Closed"), "the departing client's close to reach the server");
 
         (CoreManager joiningClient, Quic joiningClientTransport) = await ConnectClientAsync(port, serverTransport.ServerCertificateHash);
@@ -140,7 +140,7 @@ public partial class QuicLiveTests
         (_, Quic serverTransport) = await CreateServerAsync(port);
         serverTransport.MaximumReliablePacketBytes = HostileMaximumReliablePacketBytes;
 
-        Assert.Equal(ConnectionStateChangeResult.Success, await serverTransport.ConnectAsync(Invoker.Server));
+        Assert.Equal(ConnectionStateChangeResult.Success, await serverTransport.ConnectAsync(NetworkRole.Server));
 
         await using QuicConnection hostileConnection = await ConnectRawClientAsync(port);
         await using QuicStream reliableStream = await hostileConnection.OpenOutboundStreamAsync(QuicStreamType.Bidirectional);
@@ -375,7 +375,7 @@ public partial class QuicLiveTests
         (_, Quic serverTransport) = await CreateServerAsync(port);
         serverTransport.AllowedOrigins = [AllowedOrigin];
 
-        Assert.Equal(ConnectionStateChangeResult.Success, await serverTransport.ConnectAsync(Invoker.Server));
+        Assert.Equal(ConnectionStateChangeResult.Success, await serverTransport.ConnectAsync(NetworkRole.Server));
 
         await using QuicConnection hostileConnection = await ConnectRawClientAsync(port);
         await using QuicStream requestStream = await hostileConnection.OpenOutboundStreamAsync(QuicStreamType.Bidirectional);
@@ -407,7 +407,7 @@ public partial class QuicLiveTests
         (_, Quic serverTransport) = await CreateServerAsync(port);
         serverTransport.AllowedOrigins = ["https://game.example", "HTTPS://Allowed.Example"];
 
-        Assert.Equal(ConnectionStateChangeResult.Success, await serverTransport.ConnectAsync(Invoker.Server));
+        Assert.Equal(ConnectionStateChangeResult.Success, await serverTransport.ConnectAsync(NetworkRole.Server));
 
         await using QuicConnection quicConnection = await ConnectRawClientAsync(port);
         await using QuicStream requestStream = await quicConnection.OpenOutboundStreamAsync(QuicStreamType.Bidirectional);
@@ -432,7 +432,7 @@ public partial class QuicLiveTests
         (CoreManager server, Quic serverTransport) = await CreateServerAsync(port);
         serverTransport.AllowedOrigins = [AllowedOrigin];
 
-        Assert.Equal(ConnectionStateChangeResult.Success, await serverTransport.ConnectAsync(Invoker.Server));
+        Assert.Equal(ConnectionStateChangeResult.Success, await serverTransport.ConnectAsync(NetworkRole.Server));
 
         (CoreManager client, Quic clientTransport) = await ConnectClientAsync(port, serverTransport.ServerCertificateHash);
 
@@ -480,7 +480,7 @@ public partial class QuicLiveTests
         (CoreManager server, Quic serverTransport) = await CreateServerAsync(port);
         serverTransport.Configuration.ConnectingTimeoutSeconds = 1;
 
-        Assert.Equal(ConnectionStateChangeResult.Success, await serverTransport.ConnectAsync(Invoker.Server));
+        Assert.Equal(ConnectionStateChangeResult.Success, await serverTransport.ConnectAsync(NetworkRole.Server));
 
         await using QuicConnection idleConnection = await ConnectRawClientAsync(port);
         Task idleConnectionClosedTask = WaitForConnectionCloseAsync(idleConnection);
@@ -502,7 +502,7 @@ public partial class QuicLiveTests
         (_, Quic serverTransport) = await CreateServerAsync(port);
         serverTransport.SetMaximumConnections(1);
 
-        Assert.Equal(ConnectionStateChangeResult.Success, await serverTransport.ConnectAsync(Invoker.Server));
+        Assert.Equal(ConnectionStateChangeResult.Success, await serverTransport.ConnectAsync(NetworkRole.Server));
 
         List<QuicConnection> heldConnections = new();
 

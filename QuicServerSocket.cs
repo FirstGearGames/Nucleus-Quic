@@ -26,7 +26,7 @@ namespace Nucleus.Integrations.Unity.Transports
         /// Assigns the per-socket ids remote clients are known by.
         /// </summary>
         /// <remarks>Swept once a frame by the TransportManager through <see cref="SweepIdPools"/>, so it runs no timer of its own.</remarks>
-        private readonly DelayedUIntPool _idBySocketPool = new(isOwnTimerEnabled: false);
+        private readonly DelayedUIntPool _socketIdPool = new(isOwnTimerEnabled: false);
         /// <summary>
         /// Every admitted client's session, by the Connection the engine knows it as.
         /// </summary>
@@ -66,7 +66,7 @@ namespace Nucleus.Integrations.Unity.Transports
         /// <summary>
         /// The socket id rented for <see cref="_pairedClientConnection"/>, held so it goes back to the pool when the pairing ends.
         /// </summary>
-        private uint _pairedClientIdBySocket = Connection.UnsetId;
+        private uint _pairedClientSocketId = Connection.UnsetId;
         /// <summary>
         /// Whether the server is listening.
         /// </summary>
@@ -86,8 +86,8 @@ namespace Nucleus.Integrations.Unity.Transports
 
             LocalConnectionStateChanged += TransportManager_OnConnectionLocalStateChanged;
 
-            _idBySocketPool.OnRent();
-            _idBySocketPool.Initialize(returnMinutes: 5, firstRentedValue: Connection.UnsetId + 1);
+            _socketIdPool.OnRent();
+            _socketIdPool.Initialize(returnDelayMinutes: 5, firstRentedValue: Connection.UnsetId + 1);
         }
 
         /// <summary>
@@ -104,7 +104,7 @@ namespace Nucleus.Integrations.Unity.Transports
             if (_pairedClientConnection is not null || State is not LocalConnectionState.Connected || Transport is not Quic { ClientSocket: { Connection: { } pairedClientConnection } })
                 return false;
 
-            if (IsConnectionCapReached() || !_idBySocketPool.EnsureRent(out uint idBySocket))
+            if (IsConnectionCapReached() || !_socketIdPool.EnsureRent(out uint socketId))
             {
                 Logger<QuicServerSocket>.LogWarning("This transport's own client cannot be paired with its server: the server is full or has no id to give it.");
 
@@ -116,9 +116,9 @@ namespace Nucleus.Integrations.Unity.Transports
             /* Recorded before the peer is announced. Announcing it runs the authentication owed a new peer synchronously, and that is where
              * the engine asks this transport whether the peer is its own client half, and where the reply admitting it is sent. */
             _pairedClientConnection = pairedClientConnection;
-            _pairedClientIdBySocket = idBySocket;
+            _pairedClientSocketId = socketId;
 
-            ConnectionStateChangeResult connectionStateChangeResult = TransportManager.SetRemoteConnectionStateAsConnected(idBySocket, pairedClientConnection);
+            ConnectionStateChangeResult connectionStateChangeResult = TransportManager.SetRemoteConnectionStateAsConnected(socketId, pairedClientConnection);
 
             if (connectionStateChangeResult is ConnectionStateChangeResult.Success)
                 return true;
@@ -126,11 +126,11 @@ namespace Nucleus.Integrations.Unity.Transports
             Logger<QuicServerSocket>.LogError($"This transport's own client could not be registered: [{connectionStateChangeResult}].");
 
             _pairedClientConnection = null;
-            _pairedClientIdBySocket = Connection.UnsetId;
+            _pairedClientSocketId = Connection.UnsetId;
 
             // Borrowed from the client socket, so it is released rather than pooled.
-            _idBySocketPool.ReturnUnsafe(idBySocket);
-            pairedClientConnection.ReleaseServerRole();
+            _socketIdPool.ReturnUnsafe(socketId);
+            pairedClientConnection.ReleaseRosterEntry();
 
             return false;
         }
@@ -149,10 +149,10 @@ namespace Nucleus.Integrations.Unity.Transports
             // Cleared first, so a departure handler that sends reads this socket as no longer paired.
             _pairedClientConnection = null;
 
-            if (_pairedClientIdBySocket != Connection.UnsetId)
+            if (_pairedClientSocketId != Connection.UnsetId)
             {
-                _idBySocketPool.ReturnUnsafe(_pairedClientIdBySocket);
-                _pairedClientIdBySocket = Connection.UnsetId;
+                _socketIdPool.ReturnUnsafe(_pairedClientSocketId);
+                _pairedClientSocketId = Connection.UnsetId;
             }
 
             /* The client socket is told before the departure rather than after, so a handler the departure raises cannot hand this socket
@@ -217,7 +217,7 @@ namespace Nucleus.Integrations.Unity.Transports
         }
 
         /// <inheritdoc/>
-        protected override void SweepIdPools() => _idBySocketPool.Sweep();
+        protected override void SweepIdPools() => _socketIdPool.Sweep();
 
         /// <summary>
         /// Loads or makes the server's certificate and starts listening on the configured port.
@@ -248,10 +248,10 @@ namespace Nucleus.Integrations.Unity.Transports
 
             _isListening = true;
 
-            if (!TryDriveLocalStateTo(Invoker.Server, LocalConnectionState.Connected))
+            if (!TryDriveLocalStateTo(NetworkRole.Server, LocalConnectionState.Connected))
             {
                 StopListening();
-                TransportManager.ChangeLocalConnectionState(Invoker.Server, LocalConnectionState.Disconnected, Connection);
+                TransportManager.ChangeLocalConnectionState(NetworkRole.Server, LocalConnectionState.Disconnected, Connection);
 
                 return GetResultTask(ConnectionStateChangeResult.UnspecifiedError);
             }
@@ -274,7 +274,7 @@ namespace Nucleus.Integrations.Unity.Transports
             DisconnectRemoteClients();
             StopListening();
 
-            return GetResultTask(TryDriveLocalStateTo(Invoker.Server, LocalConnectionState.Disconnected) ? ConnectionStateChangeResult.Success : ConnectionStateChangeResult.UnspecifiedError);
+            return GetResultTask(TryDriveLocalStateTo(NetworkRole.Server, LocalConnectionState.Disconnected) ? ConnectionStateChangeResult.Success : ConnectionStateChangeResult.UnspecifiedError);
         }
 
         /// <inheritdoc/>
@@ -354,7 +354,7 @@ namespace Nucleus.Integrations.Unity.Transports
              * it as their sender, so they would be read as the newcomer's. Told here, that Connection is no longer Connected when the engine
              * reads them, and they are dropped. */
             while (_droppedConnections.TryDequeue(out Connection droppedConnection))
-                NotifyDisconnected(droppedConnection, droppedConnection.IdBySocket);
+                NotifyDisconnected(droppedConnection, droppedConnection.SocketId);
 
             /* What this transport's own client half handed over in process, treated from here on exactly as a packet off the network. Each
              * payload array belongs to the Reader the engine initializes with it. */
@@ -368,7 +368,7 @@ namespace Nucleus.Integrations.Unity.Transports
         /// <param name="webTransportSession">The session.</param>
         private void TryAdmit(WebTransportSession webTransportSession)
         {
-            if (State is not LocalConnectionState.Connected || IsConnectionCapReached() || !_idBySocketPool.EnsureRent(out uint idBySocket))
+            if (State is not LocalConnectionState.Connected || IsConnectionCapReached() || !_socketIdPool.EnsureRent(out uint socketId))
             {
                 Logger<QuicServerSocket>.LogWarning($"A WebTransport client from [{webTransportSession.RemoteAddress}] was refused: the server is full, stopping, or has no id to give it.");
                 webTransportSession.Close(isAfterDelivery: false);
@@ -378,12 +378,12 @@ namespace Nucleus.Integrations.Unity.Transports
 
             // The address the session was observed coming from, so an authenticator can tell who the peer is.
             Connection connection = ResettableObjectPool<Connection>.Rent();
-            connection.Initialize(idBySocket, isEmulated: false, Transport, webTransportSession.RemoteAddress);
+            connection.Initialize(socketId, isEmulated: false, Transport, webTransportSession.RemoteAddress);
 
             webTransportSession.NucleusConnection = connection;
             _sessionsByConnection[connection] = webTransportSession;
 
-            ConnectionStateChangeResult connectionStateChangeResult = TransportManager.SetRemoteConnectionStateAsConnected(idBySocket, connection);
+            ConnectionStateChangeResult connectionStateChangeResult = TransportManager.SetRemoteConnectionStateAsConnected(socketId, connection);
 
             if (connectionStateChangeResult is ConnectionStateChangeResult.Success)
                 return;
@@ -392,7 +392,7 @@ namespace Nucleus.Integrations.Unity.Transports
 
             Forget(webTransportSession);
             webTransportSession.Close(isAfterDelivery: false);
-            _idBySocketPool.ReturnUnsafe(idBySocket);
+            _socketIdPool.ReturnUnsafe(socketId);
             ResettableObjectPool<Connection>.Return(connection);
         }
 
@@ -432,7 +432,7 @@ namespace Nucleus.Integrations.Unity.Transports
         private void SettleQueuedEvents()
         {
             while (_droppedConnections.TryDequeue(out Connection droppedConnection))
-                NotifyDisconnected(droppedConnection, droppedConnection.IdBySocket);
+                NotifyDisconnected(droppedConnection, droppedConnection.SocketId);
 
             while (_events.TryDequeue(out WebTransportEvent webTransportEvent))
             {
@@ -445,7 +445,7 @@ namespace Nucleus.Integrations.Unity.Transports
                 else if (webTransportEvent.Type is WebTransportEventType.Closed && webTransportSession.NucleusConnection is { } departedConnection)
                 {
                     Forget(webTransportSession);
-                    NotifyDisconnected(departedConnection, departedConnection.IdBySocket);
+                    NotifyDisconnected(departedConnection, departedConnection.SocketId);
                 }
             }
         }
@@ -470,7 +470,7 @@ namespace Nucleus.Integrations.Unity.Transports
             _sessionsByConnection.Clear();
 
             foreach (Connection departingConnection in departingConnections)
-                NotifyDisconnected(departingConnection, departingConnection.IdBySocket);
+                NotifyDisconnected(departingConnection, departingConnection.SocketId);
 
             ListPool<Connection>.ReturnAndNullifyReference(ref departingConnections);
         }
@@ -491,15 +491,15 @@ namespace Nucleus.Integrations.Unity.Transports
         /// Tells the engine a client has left, and returns its id once the engine has let it go.
         /// </summary>
         /// <param name="connection">The client's Connection.</param>
-        /// <param name="idBySocket">The id it was admitted under.</param>
+        /// <param name="socketId">The id it was admitted under.</param>
         /// <remarks>
         /// The engine refuses a client that was never registered or has already left, so no id is returned twice. A departure handler can
         /// remove this transport, which returns this socket, so the id is returned only while this socket still has its manager.
         /// </remarks>
-        private void NotifyDisconnected(Connection connection, uint idBySocket)
+        private void NotifyDisconnected(Connection connection, uint socketId)
         {
             if (SetRemoteConnectionStateAsDisconnected(connection) is ConnectionStateChangeResult.Success && TransportManager is not null)
-                _idBySocketPool.ReturnUnsafe(idBySocket);
+                _socketIdPool.ReturnUnsafe(socketId);
         }
 
         /// <summary>
@@ -544,7 +544,7 @@ namespace Nucleus.Integrations.Unity.Transports
         /// </remarks>
         private void TransportManager_OnConnectionLocalStateChanged(ConnectionStateChange connectionStateChange, LocalConnectionState localConnectionState, bool isServerStarted)
         {
-            if (connectionStateChange.Invoker is not Invoker.Client || localConnectionState is not LocalConnectionState.Disconnected)
+            if (connectionStateChange.NetworkRole is not NetworkRole.Client || localConnectionState is not LocalConnectionState.Disconnected)
                 return;
 
             Connection connection = connectionStateChange.Connection;
@@ -599,12 +599,12 @@ namespace Nucleus.Integrations.Unity.Transports
             if (TransportManager is not null)
                 LocalConnectionStateChanged -= TransportManager_OnConnectionLocalStateChanged;
 
-            _idBySocketPool.OnReturn();
+            _socketIdPool.OnReturn();
 
             /* Held rather than owned: a client's Connection goes back to its pool through the TransportManager, so these are cleared and
              * not drained. The host's own client is held on the same terms and more so, its Connection belonging to the client socket. */
             _pairedClientConnection = null;
-            _pairedClientIdBySocket = Connection.UnsetId;
+            _pairedClientSocketId = Connection.UnsetId;
 
             foreach (WebTransportSession webTransportSession in _sessionsByConnection.Values)
                 webTransportSession.NucleusConnection = null;
