@@ -161,7 +161,7 @@ namespace Nucleus.Integrations.Unity.Transports
 
         /// <inheritdoc/>
         /// <remarks>Used by the server only, read when it starts. A client always lets the system choose.</remarks>
-        public override bool SetBindAddress(string bindAddress)
+        public override bool TrySetBindAddress(string bindAddress)
         {
             if (!string.IsNullOrEmpty(bindAddress) && !string.Equals(bindAddress, "localhost", StringComparison.OrdinalIgnoreCase) && !IPAddress.TryParse(bindAddress, out _))
             {

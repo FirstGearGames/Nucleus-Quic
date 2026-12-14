@@ -177,7 +177,7 @@ namespace Nucleus.Integrations.Unity.Transports
 
             _quic.SetPort(_port);
             _quic.RemoteHost = _remoteHost;
-            _quic.SetBindAddress(_bindAddress);
+            _quic.TrySetBindAddress(_bindAddress);
             _quic.CertificatePath = _certificatePath;
             _quic.CertificatePassword = _certificatePassword;
             _quic.PinnedCertificateHash = _pinnedCertificateHash;

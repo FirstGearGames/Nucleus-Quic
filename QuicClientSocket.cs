@@ -140,11 +140,11 @@ namespace Nucleus.Integrations.Unity.Transports
             if (!TryStartSession(quic, pinnedCertificateHash, out _webTransportSession))
                 return GetResultTask(ConnectionStateChangeResult.UnspecifiedError);
 
-            if (TransportManager.ChangeLocalConnectionState(NetworkRole.Client, LocalConnectionState.Connecting, Connection) is ConnectionStateChangeResult.Success)
+            if (TransportManager.SetLocalConnectionState(NetworkRole.Client, LocalConnectionState.Connecting, Connection) is ConnectionStateChangeResult.Success)
                 return GetResultTask(ConnectionStateChangeResult.Success);
 
             ReleaseSession();
-            TransportManager.ChangeLocalConnectionState(NetworkRole.Client, LocalConnectionState.Disconnected, Connection);
+            TransportManager.SetLocalConnectionState(NetworkRole.Client, LocalConnectionState.Disconnected, Connection);
 
             return GetResultTask(ConnectionStateChangeResult.UnspecifiedError);
         }
@@ -246,7 +246,7 @@ namespace Nucleus.Integrations.Unity.Transports
                 switch (webTransportEvent.Type)
                 {
                     case WebTransportEventType.Opened:
-                        if (State is LocalConnectionState.Connecting && TransportManager.ChangeLocalConnectionState(NetworkRole.Client, LocalConnectionState.Connected, Connection) is not ConnectionStateChangeResult.Success)
+                        if (State is LocalConnectionState.Connecting && TransportManager.SetLocalConnectionState(NetworkRole.Client, LocalConnectionState.Connected, Connection) is not ConnectionStateChangeResult.Success)
                             AbandonConnect();
 
                         break;
@@ -288,7 +288,7 @@ namespace Nucleus.Integrations.Unity.Transports
         {
             if (!TryDriveLocalStateTo(NetworkRole.Client, LocalConnectionState.Connected))
             {
-                TransportManager.ChangeLocalConnectionState(NetworkRole.Client, LocalConnectionState.Disconnected, Connection);
+                TransportManager.SetLocalConnectionState(NetworkRole.Client, LocalConnectionState.Disconnected, Connection);
 
                 return ConnectionStateChangeResult.UnspecifiedError;
             }
@@ -302,7 +302,7 @@ namespace Nucleus.Integrations.Unity.Transports
 
             _pairedServerSocket = null;
 
-            TransportManager.ChangeLocalConnectionState(NetworkRole.Client, LocalConnectionState.Disconnected, Connection);
+            TransportManager.SetLocalConnectionState(NetworkRole.Client, LocalConnectionState.Disconnected, Connection);
 
             return ConnectionStateChangeResult.InvalidSocketState;
         }
