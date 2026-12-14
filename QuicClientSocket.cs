@@ -195,21 +195,21 @@ namespace Nucleus.Integrations.Unity.Transports
             {
                 if (State is not LocalConnectionState.Connected)
                 {
-                    Nucleus.Managers.Transports.TransportManager.PacketFailed(outgoingPacket);
+                    Nucleus.Managers.Transports.TransportManager.NotifyPacketFailed(outgoingPacket);
 
                     return;
                 }
 
                 _pairedServerSocket.ReceiveLocalPacket(outgoingPacket);
-                Nucleus.Managers.Transports.TransportManager.PacketOffloaded(outgoingPacket);
+                Nucleus.Managers.Transports.TransportManager.NotifyPacketOffloaded(outgoingPacket);
 
                 return;
             }
 
             if (State is LocalConnectionState.Connected && _webTransportSession is not null && _webTransportSession.TrySend(outgoingPacket.Channel, outgoingPacket.Payload))
-                Nucleus.Managers.Transports.TransportManager.PacketOffloaded(outgoingPacket);
+                Nucleus.Managers.Transports.TransportManager.NotifyPacketOffloaded(outgoingPacket);
             else
-                Nucleus.Managers.Transports.TransportManager.PacketFailed(outgoingPacket);
+                Nucleus.Managers.Transports.TransportManager.NotifyPacketFailed(outgoingPacket);
         }
 
         /// <inheritdoc/>

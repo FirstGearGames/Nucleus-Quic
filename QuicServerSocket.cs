@@ -296,15 +296,15 @@ namespace Nucleus.Integrations.Unity.Transports
 
             if (State is not LocalConnectionState.Connected || outgoingPacket.Receiver is null || !_sessionsByConnection.TryGetValue(outgoingPacket.Receiver, out WebTransportSession webTransportSession))
             {
-                Nucleus.Managers.Transports.TransportManager.PacketFailed(outgoingPacket);
+                Nucleus.Managers.Transports.TransportManager.NotifyPacketFailed(outgoingPacket);
 
                 return;
             }
 
             if (webTransportSession.TrySend(outgoingPacket.Channel, outgoingPacket.Payload))
-                Nucleus.Managers.Transports.TransportManager.PacketOffloaded(outgoingPacket);
+                Nucleus.Managers.Transports.TransportManager.NotifyPacketOffloaded(outgoingPacket);
             else
-                Nucleus.Managers.Transports.TransportManager.PacketFailed(outgoingPacket);
+                Nucleus.Managers.Transports.TransportManager.NotifyPacketFailed(outgoingPacket);
         }
 
         /// <inheritdoc/>
