@@ -84,8 +84,6 @@ namespace Nucleus.Integrations.Unity.Transports
 
             InitializeConnection();
 
-            LocalConnectionStateChanged += TransportManager_OnConnectionLocalStateChanged;
-
             _socketIdPool.OnRent();
             _socketIdPool.Initialize(returnDelayMinutes: 5, firstRentedValue: Connection.UnsetId + 1);
         }
@@ -531,25 +529,15 @@ namespace Nucleus.Integrations.Unity.Transports
 #endif
         }
 
-        /// <summary>
-        /// Releases the roster entry for this transport's own client half when that half's link drops first.
-        /// </summary>
-        /// <param name="connectionStateChange">The change being reported.</param>
-        /// <param name="localConnectionState">The state being reported.</param>
-        /// <param name="isServerStarted">Whether this peer was running a server when the change was reported.</param>
+        /// <inheritdoc/>
         /// <remarks>
-        /// The roster finds the entry by the id the client link clears as it finishes dropping. This is raised before that clear, so the
-        /// entry is released here while the id still names it, the client's link going down before the server lets it go, as for a remote
-        /// client.
+        /// Releases the roster entry for this transport's own client half when that half's link drops first. The roster finds the entry by
+        /// the id the client link clears as it finishes dropping. This is called before that clear, so the entry is released here while the
+        /// id still names it, the client's link going down before the server lets it go, as for a remote client.
         /// </remarks>
-        private void TransportManager_OnConnectionLocalStateChanged(ConnectionStateChange connectionStateChange, LocalConnectionState localConnectionState, bool isServerStarted)
+        protected override void OnLocalClientLinkStateChanged(Connection connection, LocalConnectionState localConnectionState)
         {
-            if (connectionStateChange.NetworkRole is not NetworkRole.Client || localConnectionState is not LocalConnectionState.Disconnected)
-                return;
-
-            Connection connection = connectionStateChange.Connection;
-
-            if (connection is null || connection.Transport != Transport || connection.RemoteState is not RemoteConnectionState.Connected)
+            if (localConnectionState is not LocalConnectionState.Disconnected || connection.RemoteState is not RemoteConnectionState.Connected)
                 return;
 
             if (ReferenceEquals(connection, _pairedClientConnection))
@@ -596,9 +584,6 @@ namespace Nucleus.Integrations.Unity.Transports
         /// <inheritdoc/>
         public override void OnReturn()
         {
-            if (TransportManager is not null)
-                LocalConnectionStateChanged -= TransportManager_OnConnectionLocalStateChanged;
-
             _socketIdPool.OnReturn();
 
             /* Held rather than owned: a client's Connection goes back to its pool through the TransportManager, so these are cleared and
