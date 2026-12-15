@@ -26,7 +26,7 @@ namespace Nucleus.Integrations.Unity.Transports
         /// Assigns the per-socket ids remote clients are known by.
         /// </summary>
         /// <remarks>Swept once a frame by the TransportManager through <see cref="SweepIdPools"/>, so it runs no timer of its own.</remarks>
-        private readonly DelayedUIntPool _socketIdPool = new(isOwnTimerEnabled: false);
+        private readonly DelayedUInt32Pool _socketIdPool = new(isOwnTimerEnabled: false);
         /// <summary>
         /// Every admitted client's session, by the Connection the engine knows it as.
         /// </summary>
