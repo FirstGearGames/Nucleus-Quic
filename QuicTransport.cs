@@ -171,7 +171,7 @@ namespace Nucleus.Integrations.Unity.Transports
         private Quic _quic;
 
         /// <inheritdoc/>
-        public override async Task<Transport> AddToAsync(CoreManager coreManager)
+        public override async Task<Transport> AddTransportAsync(CoreManager coreManager)
         {
             _quic = (Quic)await coreManager.TransportManager.AddTransportAsync<Quic>();
 
