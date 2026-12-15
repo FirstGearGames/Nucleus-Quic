@@ -112,7 +112,7 @@ public partial class QuicLiveTests
         DriveFullTick(departingClient);
 
         await WaitUntilAsync(() => ReadQueuedServerEvents(serverTransport).Exists(queuedEvent => queuedEvent is { Type: "Received", Channel: Channel.Reliable }), "the departing client's probe to reach the server");
-        Assert.Equal(ConnectionStateChangeResult.Success, await departingClientTransport.DisconnectLocalConnectionAsync(NetworkRole.Client));
+        Assert.Equal(ConnectionStateChangeResult.Success, await departingClientTransport.DisconnectAsync(NetworkRole.Client));
         await WaitUntilAsync(() => ReadQueuedServerEvents(serverTransport).Exists(queuedEvent => queuedEvent.Type == "Closed"), "the departing client's close to reach the server");
 
         (CoreManager joiningClient, Quic joiningClientTransport) = await ConnectClientAsync(port, serverTransport.ServerCertificateHash);

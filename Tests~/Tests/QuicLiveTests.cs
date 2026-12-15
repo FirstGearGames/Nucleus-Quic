@@ -203,7 +203,7 @@ public partial class QuicLiveTests
         await DriveUntilAsync(host, host, () => IsClientAuthenticated(host));
 
         Connection ownClient = Assert.Single(host.TransportManager.ActiveConnections);
-        Assert.True(hostTransport.IsOwnClientConnection(ownClient));
+        Assert.True(hostTransport.IsLocalClientConnection(ownClient));
 
         await hostTransport.DeinitializeAsync();
     }
