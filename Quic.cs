@@ -145,13 +145,13 @@ namespace Nucleus.Integrations.Unity.Transports
 
         /// <inheritdoc/>
         /// <remarks>QUIC traffic always crosses a real socket, even between two peers on one machine, so the security checks stay on.</remarks>
-        public override bool IsLocalTransport() => false;
+        public override bool IsOfflineTransport() => false;
 
         /// <inheritdoc/>
-        /// <remarks>Sets both halves: <see cref="Configuration"/>.Port, which the server listens on, and <see cref="RemotePort"/>, which the client dials.</remarks>
+        /// <remarks>Sets both halves: <see cref="Configuration"/>.ServerPort, which the server listens on, and <see cref="RemotePort"/>, which the client dials.</remarks>
         public override void SetPort(ushort port)
         {
-            Configuration.Port = port;
+            Configuration.ServerPort = port;
             RemotePort = port;
         }
 
@@ -180,7 +180,7 @@ namespace Nucleus.Integrations.Unity.Transports
         /// </summary>
         /// <returns>True when <see cref="RemoteHost"/> is empty, <c>localhost</c> or a loopback address and <see cref="RemotePort"/> is the server's port.</returns>
         /// <remarks>A host name that happens to resolve to this machine is not looked up, and is connected to over the network.</remarks>
-        internal bool IsOwnServerTargeted() => RemotePort == Configuration.Port && (string.IsNullOrEmpty(RemoteHost) || string.Equals(RemoteHost, "localhost", StringComparison.OrdinalIgnoreCase) || IPAddress.TryParse(RemoteHost, out IPAddress remoteIpAddress) && IPAddress.IsLoopback(remoteIpAddress));
+        internal bool IsOwnServerTargeted() => RemotePort == Configuration.ServerPort && (string.IsNullOrEmpty(RemoteHost) || string.Equals(RemoteHost, "localhost", StringComparison.OrdinalIgnoreCase) || IPAddress.TryParse(RemoteHost, out IPAddress remoteIpAddress) && IPAddress.IsLoopback(remoteIpAddress));
 
         /// <inheritdoc/>
         /// <remarks>
