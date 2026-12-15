@@ -44,7 +44,7 @@ namespace Nucleus.Integrations.Unity.Transports
         /// Held for the pass rather than told at once, so a drop requested from inside the engine never changes its roster under it, and
         /// held past the pass's admissions, so a departed Connection is never back in its pool while a newcomer is being given one.
         /// </remarks>
-        private readonly Queue<Connection> _droppedConnections = new();
+        private readonly Queue<Connection> _departedConnections = new();
 #if !UNITY_WEBGL || UNITY_EDITOR
         /// <summary>
         /// The MsQuic copy this socket opened, held until the socket is returned.
@@ -102,7 +102,7 @@ namespace Nucleus.Integrations.Unity.Transports
             if (_pairedClientConnection is not null || State is not LocalConnectionState.Connected || Transport is not Quic { ClientSocket: { Connection: { } pairedClientConnection } })
                 return false;
 
-            if (IsConnectionCapReached() || !_socketIdPool.EnsureRent(out uint socketId))
+            if (HasReachedMaximumConnections() || !_socketIdPool.EnsureRent(out uint socketId))
             {
                 Logger<QuicServerSocket>.LogWarning("This transport's own client cannot be paired with its server: the server is full or has no id to give it.");
 
@@ -311,7 +311,7 @@ namespace Nucleus.Integrations.Unity.Transports
         /// <remarks>
         /// Called by the network loop, which is Unity's main thread under Unity. Every session opening and every packet MsQuic queued since
         /// the last pass is applied in the order it happened, so a client's first packets always find it registered. Departures are told
-        /// after them, for the reason <see cref="_droppedConnections"/> records.
+        /// after them, for the reason <see cref="_departedConnections"/> records.
         /// </remarks>
         protected override void ReceivePackets(ref List<IncomingPacket> receivedPackets)
         {
@@ -326,7 +326,7 @@ namespace Nucleus.Integrations.Unity.Transports
                 switch (webTransportEvent.Type)
                 {
                     case WebTransportEventType.Opened:
-                        TryAdmit(webTransportSession);
+                        AdmitOrRefuse(webTransportSession);
 
                         break;
                     case WebTransportEventType.Received:
@@ -340,7 +340,7 @@ namespace Nucleus.Integrations.Unity.Transports
                         if (webTransportSession.NucleusConnection is { } departedConnection)
                         {
                             Forget(webTransportSession);
-                            _droppedConnections.Enqueue(departedConnection);
+                            _departedConnections.Enqueue(departedConnection);
                         }
 
                         break;
@@ -351,8 +351,8 @@ namespace Nucleus.Integrations.Unity.Transports
              * hands the same instance to the next client admitted, while the packets the departed client sent earlier in this pass still name
              * it as their sender, so they would be read as the newcomer's. Told here, that Connection is no longer Connected when the engine
              * reads them, and they are dropped. */
-            while (_droppedConnections.TryDequeue(out Connection droppedConnection))
-                NotifyDisconnected(droppedConnection, droppedConnection.SocketId);
+            while (_departedConnections.TryDequeue(out Connection departedConnection))
+                NotifyDisconnected(departedConnection, departedConnection.SocketId);
 
             /* What this transport's own client half handed over in process, treated from here on exactly as a packet off the network. Each
              * payload array belongs to the Reader the engine initializes with it. */
@@ -364,9 +364,9 @@ namespace Nucleus.Integrations.Unity.Transports
         /// Registers a client whose session has opened, or closes the session when the server is full or stopping.
         /// </summary>
         /// <param name="webTransportSession">The session.</param>
-        private void TryAdmit(WebTransportSession webTransportSession)
+        private void AdmitOrRefuse(WebTransportSession webTransportSession)
         {
-            if (State is not LocalConnectionState.Connected || IsConnectionCapReached() || !_socketIdPool.EnsureRent(out uint socketId))
+            if (State is not LocalConnectionState.Connected || HasReachedMaximumConnections() || !_socketIdPool.EnsureRent(out uint socketId))
             {
                 Logger<QuicServerSocket>.LogWarning($"A WebTransport client from [{webTransportSession.RemoteAddress}] was refused: the server is full, stopping, or has no id to give it.");
                 webTransportSession.Close(isAfterDelivery: false);
@@ -418,7 +418,7 @@ namespace Nucleus.Integrations.Unity.Transports
 
             Forget(webTransportSession);
             webTransportSession.Close(isAfterDelivery);
-            _droppedConnections.Enqueue(connection);
+            _departedConnections.Enqueue(connection);
 
             return GetResultTask(ConnectionStateChangeResult.Success);
         }
@@ -429,8 +429,8 @@ namespace Nucleus.Integrations.Unity.Transports
         /// </summary>
         private void SettleQueuedEvents()
         {
-            while (_droppedConnections.TryDequeue(out Connection droppedConnection))
-                NotifyDisconnected(droppedConnection, droppedConnection.SocketId);
+            while (_departedConnections.TryDequeue(out Connection departedConnection))
+                NotifyDisconnected(departedConnection, departedConnection.SocketId);
 
             while (_events.TryDequeue(out WebTransportEvent webTransportEvent))
             {
@@ -504,7 +504,7 @@ namespace Nucleus.Integrations.Unity.Transports
         /// Returns whether the server already holds as many clients as it allows, its own paired client included.
         /// </summary>
         /// <returns>True when one more would pass the cap.</returns>
-        private bool IsConnectionCapReached()
+        private bool HasReachedMaximumConnections()
         {
             uint maximumConnections = Transport.ServerConfiguration.MaximumConnections;
 
@@ -595,7 +595,7 @@ namespace Nucleus.Integrations.Unity.Transports
                 webTransportSession.NucleusConnection = null;
 
             _sessionsByConnection.Clear();
-            _droppedConnections.Clear();
+            _departedConnections.Clear();
             StopListening();
 
 #if !UNITY_WEBGL || UNITY_EDITOR

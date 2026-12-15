@@ -28,35 +28,35 @@ namespace Nucleus.Integrations.Unity.Transports
         /// <summary>
         /// Queues a session having opened.
         /// </summary>
-        /// <param name="session">The session.</param>
-        internal void EnqueueOpened(WebTransportSession session) => Enqueue(new(WebTransportEventType.Opened, session, default, Channel.Unreliable));
+        /// <param name="webTransportSession">The session.</param>
+        internal void EnqueueOpened(WebTransportSession webTransportSession) => Enqueue(new(WebTransportEventType.Opened, webTransportSession, default, Channel.Unreliable));
 
         /// <summary>
         /// Queues a packet having arrived, however many its session already has queued.
         /// </summary>
-        /// <param name="session">The session it arrived on.</param>
+        /// <param name="webTransportSession">The session it arrived on.</param>
         /// <param name="payload">The packet, over an array rented from <see cref="TrackedArrayPool{T0}"/> which the queue now owns.</param>
         /// <param name="channel">The channel it arrived on.</param>
         /// <remarks>For a session read on the network loop thread itself, whose queue is drained in the same pass it is filled.</remarks>
-        internal void EnqueueReceived(WebTransportSession session, ArraySegment<byte> payload, Channel channel) => TryEnqueueReceived(session, payload, channel, int.MaxValue);
+        internal void EnqueueReceived(WebTransportSession webTransportSession, ArraySegment<byte> payload, Channel channel) => TryEnqueueReceived(webTransportSession, payload, channel, int.MaxValue);
 
         /// <summary>
         /// Queues a packet having arrived, unless its session already has as many queued as it may hold.
         /// </summary>
-        /// <param name="session">The session it arrived on.</param>
+        /// <param name="webTransportSession">The session it arrived on.</param>
         /// <param name="payload">The packet, over an array rented from <see cref="TrackedArrayPool{T0}"/> which the queue owns once it is queued.</param>
         /// <param name="channel">The channel it arrived on.</param>
         /// <param name="maximumQueuedPacketCount">The most packets the session may have queued before this one.</param>
         /// <returns>True when the packet was queued; false when the session already holds as many as it may, and the caller keeps the array.</returns>
-        internal bool TryEnqueueReceived(WebTransportSession session, ArraySegment<byte> payload, Channel channel, int maximumQueuedPacketCount)
+        internal bool TryEnqueueReceived(WebTransportSession webTransportSession, ArraySegment<byte> payload, Channel channel, int maximumQueuedPacketCount)
         {
             lock (_lock)
             {
-                if (session.QueuedPacketCount >= maximumQueuedPacketCount)
+                if (webTransportSession.QueuedPacketCount >= maximumQueuedPacketCount)
                     return false;
 
-                session.QueuedPacketCount++;
-                _queuedEvents.Enqueue(new(WebTransportEventType.Received, session, payload, channel));
+                webTransportSession.QueuedPacketCount++;
+                _queuedEvents.Enqueue(new(WebTransportEventType.Received, webTransportSession, payload, channel));
             }
 
             return true;
@@ -65,8 +65,8 @@ namespace Nucleus.Integrations.Unity.Transports
         /// <summary>
         /// Queues a session having closed.
         /// </summary>
-        /// <param name="session">The session.</param>
-        internal void EnqueueClosed(WebTransportSession session) => Enqueue(new(WebTransportEventType.Closed, session, default, Channel.Unreliable));
+        /// <param name="webTransportSession">The session.</param>
+        internal void EnqueueClosed(WebTransportSession webTransportSession) => Enqueue(new(WebTransportEventType.Closed, webTransportSession, default, Channel.Unreliable));
 
         /// <summary>
         /// Takes the oldest event.
@@ -154,14 +154,14 @@ namespace Nucleus.Integrations.Unity.Transports
         /// <summary>
         /// Creates a new instance.
         /// </summary>
-        /// <param name="type">What happened.</param>
-        /// <param name="session">The session it happened to.</param>
+        /// <param name="webTransportEventType">What happened.</param>
+        /// <param name="webTransportSession">The session it happened to.</param>
         /// <param name="payload">The packet that arrived, or default.</param>
         /// <param name="channel">The channel the packet arrived on.</param>
-        public WebTransportEvent(WebTransportEventType type, WebTransportSession session, ArraySegment<byte> payload, Channel channel)
+        public WebTransportEvent(WebTransportEventType webTransportEventType, WebTransportSession webTransportSession, ArraySegment<byte> payload, Channel channel)
         {
-            Type = type;
-            Session = session;
+            Type = webTransportEventType;
+            Session = webTransportSession;
             Payload = payload;
             Channel = channel;
         }

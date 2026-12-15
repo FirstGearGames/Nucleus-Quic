@@ -333,15 +333,15 @@ namespace Nucleus.Integrations.Unity.Transports
         /// <param name="msQuic">The MsQuic copy to open it with.</param>
         /// <param name="events">Where the session reports.</param>
         /// <param name="configuration">The client configuration.</param>
-        /// <param name="host">The server's host name or IP address.</param>
-        /// <param name="port">The server's port.</param>
+        /// <param name="remoteHost">The server's host name or IP address.</param>
+        /// <param name="remotePort">The server's port.</param>
         /// <param name="pinnedCertificateHash">The hash the server's certificate must have, or <see langword="null"/> to validate it against the system's trust store.</param>
         /// <param name="isPinnedCertificateValidityLimitEnabled">Whether a pinned certificate valid for more than 14 days in total is refused, as a browser refuses it.</param>
         /// <param name="quicSession">The session, which reports opening or closing through <paramref name="events"/>.</param>
         /// <returns>True when the connection was started.</returns>
-        internal static bool TryConnect(MsQuic msQuic, WebTransportEvents events, IntPtr configuration, string host, ushort port, byte[] pinnedCertificateHash, bool isPinnedCertificateValidityLimitEnabled, out QuicSession quicSession)
+        internal static bool TryConnect(MsQuic msQuic, WebTransportEvents events, IntPtr configuration, string remoteHost, ushort remotePort, byte[] pinnedCertificateHash, bool isPinnedCertificateValidityLimitEnabled, out QuicSession quicSession)
         {
-            quicSession = new(msQuic, events, quicListener: null, isServer: false, int.MaxValue, pinnedCertificateHash, isPinnedCertificateValidityLimitEnabled, authority: $"{host}:{port}") { RemoteAddress = host };
+            quicSession = new(msQuic, events, quicListener: null, isServer: false, int.MaxValue, pinnedCertificateHash, isPinnedCertificateValidityLimitEnabled, authority: $"{remoteHost}:{remotePort}") { RemoteAddress = remoteHost };
 
             IntPtr connection;
             int openStatus = msQuic.ConnectionOpen(msQuic.Registration, ConnectionHandlerPointer, GCHandle.ToIntPtr(quicSession._contextHandle), &connection);
@@ -358,16 +358,16 @@ namespace Nucleus.Integrations.Unity.Transports
             lock (quicSession._lock)
                 quicSession._connection = connection;
 
-            byte[] hostBytes = Encoding.ASCII.GetBytes($"{host}\0");
+            byte[] hostBytes = Encoding.ASCII.GetBytes($"{remoteHost}\0");
             int startStatus;
 
             fixed (byte* hostPointer = hostBytes)
-                startStatus = msQuic.ConnectionStart(connection, configuration, MsQuic.UnspecifiedAddressFamily, hostPointer, port);
+                startStatus = msQuic.ConnectionStart(connection, configuration, MsQuic.UnspecifiedAddressFamily, hostPointer, remotePort);
 
             if (msQuic.IsSucceeded(startStatus))
                 return true;
 
-            Logger<QuicSession>.LogError($"The connection to [{host}:{port}] could not be started: status [0x{startStatus:X8}].");
+            Logger<QuicSession>.LogError($"The connection to [{remoteHost}:{remotePort}] could not be started: status [0x{startStatus:X8}].");
 
             lock (quicSession._lock)
                 quicSession._connection = IntPtr.Zero;
@@ -393,7 +393,7 @@ namespace Nucleus.Integrations.Unity.Transports
                     OpenStream(connection, QuicStreamKind.Ignored, isUnidirectional: true, Http3.CreateControlStream());
 
                     if (!_isServer && OpenStream(connection, QuicStreamKind.Response, isUnidirectional: false, Http3.CreateConnectRequest(_authority)) == IntPtr.Zero)
-                        ShutDown("the CONNECT request could not be sent");
+                        Shutdown("the CONNECT request could not be sent");
 
                     break;
                 case MsQuic.ConnectionEvent.ShutdownInitiatedByTransportType:
@@ -421,7 +421,7 @@ namespace Nucleus.Integrations.Unity.Transports
                     _msQuic.SetCallbackHandler(connectionEvent->PeerStream, StreamHandlerPointer, GCHandle.ToIntPtr(_contextHandle));
 
                     if (++_peerStreamCount > MaximumPeerStreamCount)
-                        ShutDown($"the peer opened more than the [{MaximumPeerStreamCount}] streams a session may");
+                        Shutdown($"the peer opened more than the [{MaximumPeerStreamCount}] streams a session may");
 
                     break;
                 }
@@ -440,7 +440,7 @@ namespace Nucleus.Integrations.Unity.Transports
 
                     break;
                 case MsQuic.ConnectionEvent.PeerCertificateReceivedType:
-                    return IsPinnedCertificate(connectionEvent->PeerCertificate) ? MsQuic.SuccessStatus : _msQuic.GetBadCertificateStatus();
+                    return IsCertificateAccepted(connectionEvent->PeerCertificate) ? MsQuic.SuccessStatus : _msQuic.GetBadCertificateStatus();
             }
 
             return MsQuic.SuccessStatus;
@@ -476,7 +476,7 @@ namespace Nucleus.Integrations.Unity.Transports
                 case MsQuic.StreamEvent.PeerReceiveAbortedType:
                     // The CONNECT stream ending ends the session, and so does the reliable stream ending, which can carry nothing more.
                     if (quicStream is { Kind: QuicStreamKind.Session or QuicStreamKind.Response or QuicStreamKind.Reliable })
-                        ShutDown("the peer ended the session");
+                        Shutdown("the peer ended the session");
 
                     return;
                 case MsQuic.StreamEvent.SendShutdownCompleteType:
@@ -541,7 +541,7 @@ namespace Nucleus.Integrations.Unity.Transports
                         // Nothing is read off a reliable stream until its session opens, so a peer that never opens one is held to one packet.
                         quicStream.Kind = QuicStreamKind.Ignored;
                         quicStream.Count = 0;
-                        ShutDown($"more than one packet of the [{_maximumReliablePacketBytes}] bytes allowed arrived on the reliable stream before its session opened");
+                        Shutdown($"more than one packet of the [{_maximumReliablePacketBytes}] bytes allowed arrived on the reliable stream before its session opened");
                     }
 
                     break;
@@ -587,7 +587,7 @@ namespace Nucleus.Integrations.Unity.Transports
             lock (_lock)
                 _reliableStream = stream;
 
-            TryOpenServerSession();
+            OpenServerSessionWhenDue();
         }
 
         /// <summary>
@@ -629,12 +629,12 @@ namespace Nucleus.Integrations.Unity.Transports
 
             if (!TrySendBytes(stream, Http3.CreateConnectResponse(), flags: 0))
             {
-                ShutDown("the CONNECT response could not be sent");
+                Shutdown("the CONNECT response could not be sent");
 
                 return;
             }
 
-            TryOpenServerSession();
+            OpenServerSessionWhenDue();
         }
 
         /// <summary>
@@ -652,7 +652,7 @@ namespace Nucleus.Integrations.Unity.Transports
                 {
                     quicStream.Kind = QuicStreamKind.Ignored;
                     quicStream.Count = 0;
-                    ShutDown($"the server sent more than [{MaximumHeaderBytes}] bytes without finishing its response headers");
+                    Shutdown($"the server sent more than [{MaximumHeaderBytes}] bytes without finishing its response headers");
                 }
 
                 return;
@@ -665,7 +665,7 @@ namespace Nucleus.Integrations.Unity.Transports
 
             if (!isOkResponse)
             {
-                ShutDown("the server refused the WebTransport session");
+                Shutdown("the server refused the WebTransport session");
 
                 return;
             }
@@ -676,7 +676,7 @@ namespace Nucleus.Integrations.Unity.Transports
 
             if (reliableStream == IntPtr.Zero)
             {
-                ShutDown("the reliable stream could not be opened");
+                Shutdown("the reliable stream could not be opened");
 
                 return;
             }
@@ -698,14 +698,14 @@ namespace Nucleus.Integrations.Unity.Transports
         /// Opens a server's session once both its CONNECT has been accepted and its reliable stream has arrived, which can happen in
         /// either order.
         /// </summary>
-        private void TryOpenServerSession()
+        private void OpenServerSessionWhenDue()
         {
             if (_sessionId == UnsetStreamId || _reliableStreamSessionId == UnsetStreamId)
                 return;
 
             if (_reliableStreamSessionId != _sessionId)
             {
-                ShutDown("the reliable stream named a session this connection does not carry");
+                Shutdown("the reliable stream named a session this connection does not carry");
 
                 return;
             }
@@ -746,7 +746,7 @@ namespace Nucleus.Integrations.Unity.Transports
                 if (packetLength > (ulong)_maximumReliablePacketBytes)
                 {
                     quicStream.Count = 0;
-                    ShutDown($"a reliable packet of [{packetLength}] bytes is larger than the [{_maximumReliablePacketBytes}] allowed");
+                    Shutdown($"a reliable packet of [{packetLength}] bytes is larger than the [{_maximumReliablePacketBytes}] allowed");
 
                     return;
                 }
@@ -765,7 +765,7 @@ namespace Nucleus.Integrations.Unity.Transports
                         TrackedArrayPool<byte>.Return(payloadArray);
                         quicStream.Kind = QuicStreamKind.Ignored;
                         quicStream.Count = 0;
-                        ShutDown($"more than [{MaximumQueuedReliablePacketCount}] packets arrived before they were read");
+                        Shutdown($"more than [{MaximumQueuedReliablePacketCount}] packets arrived before they were read");
 
                         return;
                     }
@@ -892,7 +892,7 @@ namespace Nucleus.Integrations.Unity.Transports
         /// Reports the session closed and shuts the connection down, from the MsQuic worker thread.
         /// </summary>
         /// <param name="reason">Why, for the log.</param>
-        private void ShutDown(string reason)
+        private void Shutdown(string reason)
         {
             ReportClosed(reason);
 
@@ -958,7 +958,7 @@ namespace Nucleus.Integrations.Unity.Transports
         /// is given the hash of. The length of the period is only held to a browser's limit when asked, since a native game may pin a
         /// long-lived certificate file.
         /// </remarks>
-        private bool IsPinnedCertificate(MsQuic.QuicBuffer* certificate)
+        private bool IsCertificateAccepted(MsQuic.QuicBuffer* certificate)
         {
             if (_pinnedCertificateHash is null)
                 return true;

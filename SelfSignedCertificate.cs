@@ -187,12 +187,12 @@ namespace Nucleus.Integrations.Unity.Transports
         }
 
         /// <summary>
-        /// Reads a certificate hash written as hex, with or without colons or spaces between the bytes.
+        /// Reads a certificate hash written as hex, with or without colons, spaces or dashes between the bytes.
         /// </summary>
         /// <param name="hex">The hex.</param>
         /// <param name="certificateHash">The hash read.</param>
         /// <returns>True when it was 32 bytes of hex.</returns>
-        internal static bool TryParseHex(string hex, out byte[] certificateHash)
+        internal static bool TryParseCertificateHash(string hex, out byte[] certificateHash)
         {
             certificateHash = null;
 

@@ -150,7 +150,7 @@ namespace Nucleus.Integrations.Unity.Transports
         /// <summary>
         /// The QPACK static table entry for <c>:status 403</c>.
         /// </summary>
-        private const int ForbiddenStatusStaticIndex = 68;
+        private const int StatusForbiddenStaticIndex = 68;
         /// <summary>
         /// The QPACK static table entry named <c>origin</c>, whose value is empty.
         /// </summary>
@@ -333,7 +333,7 @@ namespace Nucleus.Integrations.Unity.Transports
 
             fieldSection[length++] = 0x00;
             fieldSection[length++] = 0x00;
-            WritePrefixedInteger(fieldSection, ref length, 0xC0, prefixBits: 6, ForbiddenStatusStaticIndex);
+            WritePrefixedInteger(fieldSection, ref length, 0xC0, prefixBits: 6, StatusForbiddenStaticIndex);
 
             return CreateHeadersFrame(fieldSection, length);
         }
