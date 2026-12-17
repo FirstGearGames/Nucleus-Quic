@@ -78,7 +78,8 @@ namespace Nucleus.Integrations.Unity.Transports
         [Obsolete("CertificateHash was renamed to PinnedCertificateHash; use PinnedCertificateHash instead.")]
         public string CertificateHash { get => PinnedCertificateHash; set => PinnedCertificateHash = value; }
         /// <summary>
-        /// The SHA-256 of the certificate the server made for itself on its last start, or empty.
+        /// The SHA-256 of the certificate the server made for itself on its last start, or empty when it was given a certificate file or
+        /// has not started.
         /// </summary>
         /// <seealso cref="Quic.ServerCertificateHash"/>
         public string ServerCertificateHash => _quic is null ? string.Empty : _quic.ServerCertificateHash;
