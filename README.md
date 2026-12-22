@@ -4,7 +4,7 @@
 
 ## Requirements
 
-- Unity 6.5 or newer, with Nucleus already in the project. This assembly references `Nucleus.dll` and `CodeBoost.dll`, which Nucleus installs in `Assets/Nucleus`, and the `Nucleus.Integrations.Unity` assembly.
+- Unity 6.5 or newer, with Nucleus 0.8.x in the project. This assembly references `Nucleus.dll` and `CodeBoost.dll`, which Nucleus installs in `Assets/Nucleus`, and the `Nucleus.Integrations.Unity` assembly.
 - A server that is not a browser. A browser cannot accept connections, so a WebGL build is always a client and never hosts, including through host migration. Run the server as a dedicated server or from a desktop build.
 
 Where each build gets its QUIC library:
@@ -16,11 +16,17 @@ Where each build gets its QUIC library:
 | Linux | Install MsQuic 2.5.13 or newer from packages.microsoft.com (`sudo apt install libmsquic`); older builds lack security fixes. If only `libmsquic.so.2` is installed, add a `libmsquic.so` link beside it. For an exact socket bind, use the [Linux server build](#linux-server-behind-a-udp-proxy). |
 | macOS | None. MsQuic has no supported macOS build, so a Mac player can only connect from a browser. |
 
+## Versioning
+
+**QUIC 1.1.2 targets Nucleus 0.8.x.** The Git tag `nucleus-0.8.0` pins this release. The first two numbers match the Nucleus major and minor version. The last number counts updates to this transport, so it can differ from your Nucleus patch version.
+
+The `nucleusCompatibility` field in `package.json` gives the supported range, including the minimum and excluding the upper bound. The Unity package keeps its existing 1.x version sequence so upgrades move forward.
+
 ## Install
 
 This folder is a Unity package (`com.firstgeargames.nucleus.quic`). Either:
 
-- In the Package Manager, choose **Install package from git URL** and enter `https://github.com/FirstGearGames/Nucleus-Quic.git`. Add `#v1.1.1` to the end to pin a release.
+- In the Package Manager, choose **Install package from git URL** and enter `https://github.com/FirstGearGames/Nucleus-Quic.git#nucleus-0.8.0`.
 - Or, in the Package Manager, choose **Install package from disk** and pick this folder's `package.json`, or add `"com.firstgeargames.nucleus.quic": "file:<path to this folder>"` to `Packages/manifest.json`.
 - Or copy the folder into your project's `Packages` or `Assets` folder.
 
@@ -59,9 +65,9 @@ A host's own client, pointed at this machine on the server's port, joins its ser
 
 Stock MsQuic 2.5.14 [requests a dual-stack wildcard socket](https://github.com/microsoft/msquic/blob/v2.5.14/src/core/listener.c#L295-L313) and checks the configured IP when dispatching a connection. If nginx already owns the LAN address on that port, even a listener configured for loopback can fail with Linux error 98 (0x62).
 
-For a Linux x86_64 server sharing a port with nginx, use the [Linux server archive from v1.1.1](https://github.com/FirstGearGames/Nucleus-Quic/releases/download/v1.1.1/nucleus-quic-linux-x64-2.5.14.tar.gz). It passes a concrete address down to the Linux socket and reuses listener sockets only on matching endpoints. Empty and wildcard addresses retain the original behavior. Updating the C# package alone leaves the stock socket behavior in place.
+For a Linux x86_64 server sharing a port with nginx, use the [Linux server archive](https://github.com/FirstGearGames/Nucleus-Quic/releases/download/nucleus-0.8.0/nucleus-quic-linux-x64-2.5.14.tar.gz). It passes a concrete address down to the Linux socket and reuses listener sockets only on matching endpoints. Empty and wildcard addresses retain the original behavior. Updating the C# package alone leaves the stock socket behavior in place.
 
-1. For glibc 2.34 or newer with libnuma.so.1, extract the archive beside the server executable and continue at step 3. To build from source instead, use the [build script and patch](https://github.com/FirstGearGames/Nucleus-Quic/tree/v1.1.1/Linux~) from the Git checkout. On a Linux x86_64 build machine, install Git, CMake, a C/C++ toolchain, Make, Perl, OpenSSL and libnuma headers. On Debian 12 the packages are `git cmake build-essential perl openssl libnuma-dev ca-certificates`.
+1. For glibc 2.34 or newer with libnuma.so.1, extract the archive beside the server executable and continue at step 3. To build from source instead, use the [build script and patch](https://github.com/FirstGearGames/Nucleus-Quic/tree/nucleus-0.8.0/Linux~) from the Git checkout. On a Linux x86_64 build machine, install Git, CMake, a C/C++ toolchain, Make, Perl, OpenSSL and libnuma headers. On Debian 12 the packages are `git cmake build-essential perl openssl libnuma-dev ca-certificates`.
 2. For a source build, in the package root run `sh Linux~/build.sh "$HOME/quic-linux"` with a new output directory. Copy the output directory to the server beside its executable. Build on a distribution compatible with the server and install `libnuma1` at runtime. The build pins MsQuic 2.5.14 and its QuicTLS submodule. Rebuild and retest the patch when updating MsQuic.
 3. Set **Bind Address** to `127.0.0.1` or call `TrySetBindAddress("127.0.0.1")` before starting the server. nginx should listen on the specific LAN IP and forward UDP to `127.0.0.1` on the same port. A wildcard proxy socket can still conflict.
 4. From the server directory, start the game with its private library path. Keep the system library unchanged.
