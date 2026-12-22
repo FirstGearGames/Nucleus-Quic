@@ -315,7 +315,12 @@ namespace Nucleus.Integrations.Unity.Transports
 
             if (!msQuic.IsSucceeded(startStatus))
             {
-                Logger<QuicListener>.LogError($"The server could not listen on UDP port [{port}]: status [0x{startStatus:X8}]. Another process may already be using it.");
+                // Linux EADDRINUSE can also mean stock MsQuic tried to bind every address on the port.
+                if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux) && startStatus == MsQuic.PosixAddressInUseStatus && !string.IsNullOrEmpty(bindAddress))
+                    Logger<QuicListener>.LogError($"Could not listen on [{bindAddress}] UDP port [{port}] with status [0x{startStatus:X8}]. Check for a port conflict. Stock MsQuic reserves the port on every interface. To share the port across addresses, use the Linux build described in the Nucleus Quic README.");
+                else
+                    Logger<QuicListener>.LogError($"The server could not listen on UDP port [{port}]: status [0x{startStatus:X8}]. Another process may already be using it.");
+
                 startingQuicListener.Stop();
 
                 return false;

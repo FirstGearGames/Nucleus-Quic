@@ -84,7 +84,11 @@ public partial class QuicLiveTests
             if (!clientReceived.Exists(received => received.Channel is Channel.Unreliable))
                 remoteClient.SendMessage(Channel.Unreliable, new ProbeMessage(21, new byte[] { 4, 5, 6 }));
 
-            return serverReceived.Count >= 2 && clientReceived.Count >= 2 && serverReceived.Exists(received => received.Channel is Channel.Unreliable) && clientReceived.Exists(received => received.Channel is Channel.Unreliable);
+            // Retries can deliver two datagrams before the reliable stream finishes.
+            return serverReceived.Exists(received => received.Channel is Channel.Reliable) &&
+                   clientReceived.Exists(received => received.Channel is Channel.Reliable) &&
+                   serverReceived.Exists(received => received.Channel is Channel.Unreliable) &&
+                   clientReceived.Exists(received => received.Channel is Channel.Unreliable);
         }, () => $"The server received [{string.Join(", ", serverReceived.ConvertAll(received => $"{received.Message.Value} on {received.Channel}"))}] and the client received [{string.Join(", ", clientReceived.ConvertAll(received => $"{received.Message.Value} on {received.Channel}"))}].");
 
         (Channel Channel, ProbeMessage Message, byte[] Payload) serverReliable = serverReceived.Find(received => received.Channel is Channel.Reliable);
@@ -103,6 +107,83 @@ public partial class QuicLiveTests
 
         await clientTransport.DeinitializeAsync();
         await serverTransport.DeinitializeAsync();
+    }
+
+    /// <summary>
+    /// A Linux server bound to loopback can authenticate a client while another UDP socket holds the same port on a different address.
+    /// </summary>
+    [Fact(Timeout = 60000)]
+    public async Task LiveWebTransport_ALinuxServer_SharesThePortWithAnotherAddress()
+    {
+        if (!OperatingSystem.IsLinux())
+            return;
+
+        // Linux routes all of 127/8 locally. A socket without reuse also catches a wildcard bind under the same user.
+        using UdpClient otherListener = new(new IPEndPoint(IPAddress.Parse("127.0.0.2"), 0));
+        ushort port = (ushort)((IPEndPoint)otherListener.Client.LocalEndPoint!).Port;
+        (CoreManager server, Quic serverTransport) = await CreateServerAsync(port);
+
+        try
+        {
+            Assert.True(serverTransport.TrySetBindAddress("127.0.0.1"));
+            Assert.Equal(ConnectionStateChangeResult.Success, await serverTransport.ConnectAsync(NetworkRole.Server));
+
+            (CoreManager client, Quic clientTransport) = await ConnectClientAsync(port, serverTransport.ServerCertificateHash);
+
+            try
+            {
+                await DriveUntilAsync(server, client, () => IsClientAuthenticated(client));
+                Assert.Equal("127.0.0.1", Assert.Single(server.TransportManager.ActiveConnections).RemoteAddress);
+            }
+            finally
+            {
+                await clientTransport.DeinitializeAsync();
+            }
+        }
+        finally
+        {
+            await serverTransport.DeinitializeAsync();
+        }
+    }
+
+    /// <summary>
+    /// A second Linux listener in the same process must acquire its own socket when only the address changes.
+    /// </summary>
+    [Fact(Timeout = 60000)]
+    public async Task LiveWebTransport_TwoLinuxServersOnOnePort_ListenOnBothAddresses()
+    {
+        if (!OperatingSystem.IsLinux())
+            return;
+
+        ushort port = ProbeFreeUdpPort();
+        (CoreManager firstServer, Quic firstTransport) = await CreateServerAsync(port);
+        (CoreManager secondServer, Quic secondTransport) = await CreateServerAsync(port);
+
+        try
+        {
+            Assert.True(firstTransport.TrySetBindAddress("localhost"));
+            Assert.True(secondTransport.TrySetBindAddress("127.0.0.2"));
+            Assert.Equal(ConnectionStateChangeResult.Success, await firstTransport.ConnectAsync(NetworkRole.Server));
+            Assert.Equal(ConnectionStateChangeResult.Success, await secondTransport.ConnectAsync(NetworkRole.Server));
+
+            (CoreManager client, Quic clientTransport) = await ConnectClientAsync(port, secondTransport.ServerCertificateHash, remoteHost: "127.0.0.2");
+
+            try
+            {
+                await DriveUntilAsync(secondServer, client, () => IsClientAuthenticated(client));
+                Assert.Single(secondServer.TransportManager.ActiveConnections);
+                Assert.Empty(firstServer.TransportManager.ActiveConnections);
+            }
+            finally
+            {
+                await clientTransport.DeinitializeAsync();
+            }
+        }
+        finally
+        {
+            await secondTransport.DeinitializeAsync();
+            await firstTransport.DeinitializeAsync();
+        }
     }
 
     /// <summary>
@@ -242,13 +323,14 @@ public partial class QuicLiveTests
     /// <param name="port">The server's port.</param>
     /// <param name="certificateHash">The hash the client pins.</param>
     /// <param name="isPinnedCertificateValidityLimitEnabled">Whether the client refuses a pinned certificate valid for more than 14 days.</param>
+    /// <param name="remoteHost">The local address the server listens on.</param>
     /// <returns>The client and its transport.</returns>
-    private static async Task<(CoreManager, Quic)> ConnectClientAsync(ushort port, string certificateHash, bool isPinnedCertificateValidityLimitEnabled = false)
+    private static async Task<(CoreManager, Quic)> ConnectClientAsync(ushort port, string certificateHash, bool isPinnedCertificateValidityLimitEnabled = false, string remoteHost = "127.0.0.1")
     {
         CoreManager client = CreateManager();
         Quic clientTransport = (Quic)await client.TransportManager.AddTransportAsync<Quic>();
         clientTransport.SetPort(port);
-        clientTransport.RemoteHost = "127.0.0.1";
+        clientTransport.RemoteHost = remoteHost;
         clientTransport.PinnedCertificateHash = certificateHash;
         clientTransport.PinnedCertificateValidityLimitEnabled = isPinnedCertificateValidityLimitEnabled;
 

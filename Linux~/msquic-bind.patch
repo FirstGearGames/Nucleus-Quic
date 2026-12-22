@@ -1,0 +1,55 @@
+diff --git a/src/core/library.c b/src/core/library.c
+index cec893c..04eaed3 100644
+--- a/src/core/library.c
++++ b/src/core/library.c
+@@ -2148,12 +2148,16 @@ QuicLibraryLookupBinding(
+             }
+
+         } else {
+-            //
+-            // For server (unconnected/listening) bindings we always use wildcard
+-            // addresses, so we simply need to match on the local port. We need not consider the
+-            // binding QTIP settings because we always disallow listeners with different QTIP settings to
+-            // share a binding. This is enforced by the caller.
+-            //
++            // Reuse a server binding only for the same local endpoint.
++            // This lookup runs both before opening a socket and after a
++            // concurrent bind. Preserve the port collision check for clients.
++            if ((UdpConfig->Flags & CXPLAT_SOCKET_SERVER_OWNED) &&
++                Binding->ServerOwned) {
++                if (QuicAddrCompare(LocalAddress, &BindingLocalAddr)) {
++                    return Binding;
++                }
++                continue;
++            }
+             if (QuicAddrGetPort(&BindingLocalAddr) == QuicAddrGetPort(LocalAddress)) {
+                 //
+                 // Note: We don't check the remote address, because we want to
+diff --git a/src/core/listener.c b/src/core/listener.c
+index dba384d..0077e61 100644
+--- a/src/core/listener.c
++++ b/src/core/listener.c
+@@ -292,14 +292,15 @@ MsQuicListenerStart(
+         PortUnspecified = TRUE;
+     }
+
+-    //
+-    // Listeners always grab the dual-mode wildcard binding for the specified
+-    // (if available) UDP port and then manually filter on the specific address
+-    // (if available) at the QUIC layer.
+-    //
+-    QuicAddrSetFamily(&BindingLocalAddress, QUIC_ADDRESS_FAMILY_INET6);
+-    QuicAddrSetPort(&BindingLocalAddress,
+-        PortUnspecified ? 0 : QuicAddrGetPort(LocalAddress));
++    // A concrete local address must reach bind(). Linux maps IPv4 to
++    // IPv6 in its UDP datapath. Keep the dual-mode binding for wildcards.
++    if (Listener->WildCard) {
++        QuicAddrSetFamily(&BindingLocalAddress, QUIC_ADDRESS_FAMILY_INET6);
++        QuicAddrSetPort(&BindingLocalAddress,
++            PortUnspecified ? 0 : QuicAddrGetPort(LocalAddress));
++    } else {
++        BindingLocalAddress = Listener->LocalAddress;
++    }
+
+     if (!QuicLibraryOnListenerRegistered(Listener)) {
+         Status = QUIC_STATUS_OUT_OF_MEMORY;

@@ -385,6 +385,11 @@ namespace Nucleus.Integrations.Unity.Transports
         private const int WindowsInternalErrorStatus = unchecked((int)0x80410003);
 
         /// <summary>
+        /// The Linux status for an address already in use, which is <c>EADDRINUSE</c>.
+        /// </summary>
+        internal const int PosixAddressInUseStatus = 98;
+
+        /// <summary>
         /// The Linux status for an internal failure, which is <c>EIO</c>.
         /// </summary>
         private const int PosixInternalErrorStatus = 5;

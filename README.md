@@ -13,14 +13,14 @@ Where each build gets its QUIC library:
 |---|---|
 | Windows, Editor and builds | `Plugins/Windows/x86_64/msquic.dll`, which ships in this package. |
 | WebGL | The browser's own WebTransport, through `Plugins/WebGL/WebTransport.jslib`. Chrome, Edge and Firefox support it. |
-| Linux | Install MsQuic 2.5.13 or newer from packages.microsoft.com (`sudo apt install libmsquic`); older builds lack security fixes. If only `libmsquic.so.2` is installed, add a `libmsquic.so` link beside it. Not yet tested. |
+| Linux | Install MsQuic 2.5.13 or newer from packages.microsoft.com (`sudo apt install libmsquic`); older builds lack security fixes. If only `libmsquic.so.2` is installed, add a `libmsquic.so` link beside it. For an exact socket bind, use the [Linux server build](#linux-server-behind-a-udp-proxy). |
 | macOS | None. MsQuic has no supported macOS build, so a Mac player can only connect from a browser. |
 
 ## Install
 
 This folder is a Unity package (`com.firstgeargames.nucleus.quic`). Either:
 
-- In the Package Manager, choose **Install package from git URL** and enter `https://github.com/FirstGearGames/Nucleus-Quic.git`. Add `#v1.0.0` to the end to pin a release.
+- In the Package Manager, choose **Install package from git URL** and enter `https://github.com/FirstGearGames/Nucleus-Quic.git`. Add `#v1.1.1` to the end to pin a release.
 - Or, in the Package Manager, choose **Install package from disk** and pick this folder's `package.json`, or add `"com.firstgeargames.nucleus.quic": "file:<path to this folder>"` to `Packages/manifest.json`.
 - Or copy the folder into your project's `Packages` or `Assets` folder.
 
@@ -41,7 +41,7 @@ A host's own client, pointed at this machine on the server's port, joins its ser
 |---|---|---|
 | Port | 7777 | The UDP port the server listens on and clients connect to. |
 | Remote Host | 127.0.0.1 | The host name or IP address a client connects to, without a port. |
-| Bind Address | empty | The local address the server listens on. Empty listens on every interface. |
+| Bind Address | empty | The local IP the server accepts connections on. Empty listens on every interface. Stock MsQuic reserves the port across interfaces. For an address-specific socket see [Linux server behind a UDP proxy](#linux-server-behind-a-udp-proxy). |
 | Certificate Path | empty | Server only. A PKCS #12 (`.pfx`) file holding the certificate and its private key. Empty makes a new certificate on every start. |
 | Certificate Password | empty | Server only. The password protecting the certificate file. |
 | Pinned Certificate Hash | empty | Client only. The SHA-256 of the server's certificate as 64 hex characters. Empty trusts only certificates the system or browser already trusts. |
@@ -54,6 +54,24 @@ A host's own client, pointed at this machine on the server's port, joins its ser
 | Idle Timeout Seconds | 15 | How long either side waits without hearing from the other before dropping the link. |
 
 `QuicTransport.RemoteHost`, `Port` and `PinnedCertificateHash` can be set from code before the client starts. On the server, `QuicTransport.ServerCertificateHash` holds the hash of the certificate the server made itself, and is empty when the server was given a **Certificate Path**.
+
+## Linux server behind a UDP proxy
+
+Stock MsQuic 2.5.14 [requests a dual-stack wildcard socket](https://github.com/microsoft/msquic/blob/v2.5.14/src/core/listener.c#L295-L313) and checks the configured IP when dispatching a connection. If nginx already owns the LAN address on that port, even a listener configured for loopback can fail with Linux error 98 (0x62).
+
+For a Linux x86_64 server sharing a port with nginx, use the [Linux server archive from v1.1.1](https://github.com/FirstGearGames/Nucleus-Quic/releases/download/v1.1.1/nucleus-quic-linux-x64-2.5.14.tar.gz). It passes a concrete address down to the Linux socket and reuses listener sockets only on matching endpoints. Empty and wildcard addresses retain the original behavior. Updating the C# package alone leaves the stock socket behavior in place.
+
+1. For glibc 2.34 or newer with libnuma.so.1, extract the archive beside the server executable and continue at step 3. To build from source instead, use the [build script and patch](https://github.com/FirstGearGames/Nucleus-Quic/tree/v1.1.1/Linux~) from the Git checkout. On a Linux x86_64 build machine, install Git, CMake, a C/C++ toolchain, Make, Perl, OpenSSL and libnuma headers. On Debian 12 the packages are `git cmake build-essential perl openssl libnuma-dev ca-certificates`.
+2. For a source build, in the package root run `sh Linux~/build.sh "$HOME/quic-linux"` with a new output directory. Copy the output directory to the server beside its executable. Build on a distribution compatible with the server and install `libnuma1` at runtime. The build pins MsQuic 2.5.14 and its QuicTLS submodule. Rebuild and retest the patch when updating MsQuic.
+3. Set **Bind Address** to `127.0.0.1` or call `TrySetBindAddress("127.0.0.1")` before starting the server. nginx should listen on the specific LAN IP and forward UDP to `127.0.0.1` on the same port. A wildcard proxy socket can still conflict.
+4. From the server directory, start the game with its private library path. Keep the system library unchanged.
+
+```sh
+(cd quic-linux && sha256sum -c SHA256SUMS)
+LD_LIBRARY_PATH="$PWD/quic-linux${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./GameServer
+```
+
+Use `grep libmsquic /proc/<pid>/maps` with the server PID to check which library loaded. If the game bundles another copy beside its executable or in its Unity plugins, make sure the server loads the patched copy. For port 7771, `ss -lun 'sport = :7771'` should show the LAN address and loopback. Linux can display the latter as `[::ffff:127.0.0.1]:7771`. Multiple sockets on that same address are normal. A bind to `[::]:7771` indicates a wildcard.
 
 ## Certificates
 
